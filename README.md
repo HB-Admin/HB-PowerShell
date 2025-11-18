@@ -1,5 +1,11 @@
-# HB-PowerShell (HB-Admin — Harman Badesha)
+# HB-PowerShell by HB-Admin
 This repository contains PowerShell scripts for systems administration, automation, identity, and security that I have created as a System Administrator over the years.
+
+All scripts are written with:
+- Clear documentation
+- Modular design
+- Logging and Error handling
+- Beginner-friendly formatting
 
 
 ## Quick start
@@ -10,16 +16,27 @@ This repository contains PowerShell scripts for systems administration, automati
 
 ## Repo Structure
 Folders in the Repo include:  
-* ConfigMgr
-* Automation
 * ActiveDirectory
+* Automation
+* ConfigMgr
+* ComputerMaintenance
+* EntraID
 * Intune
+* Modules
 * Networking
 * Security
-* ComputerMaintenance
+  
+<br>
 
-More scripts coming soon..
+
+Each folder contains:
+- Individual scripts (`.ps1`)
+- A README explaining the scripts
+
+<br>
+
+More scripts coming soon... :)
 
 ## Contact
-Harman Singh Badesha — HB-Admin  
+Harman Badesha — HB-Admin  
 harman_badesha@outlook.com
