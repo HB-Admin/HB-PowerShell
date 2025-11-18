@@ -1,0 +1,29 @@
+# Ignore Windows junk
+Thumbs.db
+Desktop.ini
+
+# Ignore PowerShell caches
+*.ps1xml
+*.cache
+*.bak
+
+# Logs
+*.log
+
+# VS Code settings
+.vscode/
+*.code-workspace
+
+# Ignore compiled output (if using PowerShell modules later)
+bin/
+obj/
+
+# Ignore sensitive files
+*.pfx
+*.cer
+*.key
+*.csv
+
+# Ignore temp files
+temp/
+*.tmp
