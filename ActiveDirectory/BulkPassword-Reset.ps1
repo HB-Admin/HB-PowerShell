@@ -1,0 +1,85 @@
+<#
+.SYNOPSIS
+    Bulk reset user passwords and optionally force password change at next logon.
+
+.DESCRIPTION
+    Reads a CSV or list of SamAccountNames and applies a new password, optionally forcing the user to change
+    the password at next logon. Can email results if SMTP is configured.
+
+CSV schema:
+    SamAccountName, NewPassword, ForceChange
+
+.PARAMETERS
+    -InputCsv: path to CSV
+    -DefaultPassword: securestring or prompt (used when NewPassword not provided)
+    -ForceChange: switch to set PasswordNeverExpires / or set change on next logon
+    -DryRun: no changes applied
+
+.EXAMPLE
+    .\BulkPassword-Reset-.ps1 -InputCsv .\pw-reset.csv -DryRun
+
+.NOTES
+    Author  : Harman Badesha (HB-Admin)
+    Created : 2025-02-20
+    Version : 1.0
+#>
+
+[CmdletBinding()]
+param(
+    [string] $InputCsv,
+    [System.Security.SecureString] $DefaultPassword,
+    [switch] $ForceChange,
+    [switch] $DryRun,
+    [string] $OutputCsv
+)
+
+Import-Module ActiveDirectory -ErrorAction Stop
+$modulePath = Join-Path $PSScriptRoot '..\modules\Logging-Utility\Logging-Utility.psm1'
+if (Test-Path $modulePath) { Import-Module $modulePath -Force }
+$scriptName = 'Password-Reset-Bulk'
+Write-Log -Message "Starting $scriptName (DryRun=$DryRun)" -Level INFO -ScriptName $scriptName
+
+if (-not $DefaultPassword) {
+    $pwd = Read-Host "Enter default password (secure)" -AsSecureString
+    $DefaultPassword = $pwd
+}
+
+$entries = @()
+if ($InputCsv) {
+    $entries = Import-Csv -Path $InputCsv
+} else {
+    Write-ErrorLog -Message "InputCsv is required" -ScriptName $scriptName
+    throw "InputCsv is required"
+}
+
+$results = @()
+foreach ($e in $entries) {
+    $sam = $e.SamAccountName
+    $newPass = if ($e.NewPassword) { ConvertTo-SecureString $e.NewPassword -AsPlainText -Force } else { $DefaultPassword }
+    Write-Log -Message "Processing password reset for $sam" -Level INFO -ScriptName $scriptName
+
+    if ($DryRun) {
+        Write-Log -Message "DryRun: would reset password for $sam" -Level INFO -ScriptName $scriptName
+        $results += [PSCustomObject]@{ SamAccountName=$sam; Status="DryRun" }
+        continue
+    }
+
+    try {
+        Set-ADAccountPassword -Identity $sam -Reset -NewPassword $newPass -ErrorAction Stop
+        if ($ForceChange) {
+            Set-ADUser -Identity $sam -ChangePasswordAtLogon $true -ErrorAction Stop
+        }
+        Write-Log -Message "Reset password for $sam" -Level INFO -ScriptName $scriptName
+        $results += [PSCustomObject]@{ SamAccountName=$sam; Status="Success" }
+    } catch {
+        Write-ErrorLog -Message "Failed to reset $sam: $_" -ScriptName $scriptName
+        $results += [PSCustomObject]@{ SamAccountName=$sam; Status="Failed"; Error = $_.Exception.Message }
+    }
+}
+
+if ($OutputCsv) {
+    $results | Export-Csv -Path $OutputCsv -NoTypeInformation -Force
+    Write-Log -Message "Exported results to $OutputCsv" -Level INFO -ScriptName $scriptName
+}
+
+Write-Log -Message "Completed $scriptName" -Level INFO -ScriptName $scriptName
