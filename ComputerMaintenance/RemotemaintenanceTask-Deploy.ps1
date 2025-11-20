@@ -17,7 +17,7 @@ param(
     [switch]$RebootWhenDone
 )
 
-$BasePath   = "C:\ProgramData\HB-Automation"
+$BasePath   = "C:\HB-Automation"
 $LogPath    = Join-Path $BasePath "Logs"
 $LogFile    = Join-Path $LogPath ("Maintenance-" + (Get-Date -Format "yyyy-MM-dd_HH-mm") + ".log")
 
