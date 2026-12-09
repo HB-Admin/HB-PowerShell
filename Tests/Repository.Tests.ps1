@@ -101,6 +101,23 @@ Describe 'Production safety regression checks' {
 }
 
 
+Describe 'Active Directory write-scope contracts' {
+    It 'requires an explicit SearchBase before disabling or quarantining inactive accounts' {
+        $scriptPath = Join-Path $script:repositoryRoot 'ActiveDirectory/InactiveAccount-Cleanup.ps1'
+        $content = Get-Content -LiteralPath $scriptPath -Raw
+        $content | Should -Match 'if\(\(\$Disable -or \$QuarantineOU\) -and -not \$SearchBase\)'
+        $content | Should -Match '\$userQuery\.SearchBase=\$SearchBase'
+    }
+
+    It 'requires an explicit SearchBase for OU auto-move and scopes the AD query to it' {
+        $scriptPath = Join-Path $script:repositoryRoot 'ActiveDirectory/OU-AutoMove.ps1'
+        $content = Get-Content -LiteralPath $scriptPath -Raw
+        $content | Should -Match '\[Parameter\(Mandatory\)\].*\[string\]\$SearchBase'
+        $content | Should -Match 'Get-ADUser -LDAPFilter \$Filter -SearchBase \$SearchBase'
+    }
+}
+
+
 Describe 'Destructive operation safety' {
     It 'requires an actual CmdletBinding SupportsShouldProcess attribute for destructive commands' {
         $destructiveCommands = @(
