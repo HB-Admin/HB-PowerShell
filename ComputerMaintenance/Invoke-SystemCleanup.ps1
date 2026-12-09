@@ -27,6 +27,7 @@ param(
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
+if($Reboot -and -not $Aggressive){throw 'The -Reboot option requires -Aggressive.'}
 $logFolder='C:\Scripts\Logs'
 New-Item -Path $logFolder -ItemType Directory -Force -ErrorAction Stop | Out-Null
 $logFile=Join-Path $logFolder ("SystemCleanup_{0}.log" -f (Get-Date -Format 'yyyyMMdd_HHmmss'))
@@ -37,6 +38,7 @@ function Write-Log {
     Add-Content -LiteralPath $logFile -Value $line
 }
 function Remove-Safely {
+    [CmdletBinding(SupportsShouldProcess=$true,ConfirmImpact='High')]
     param([Parameter(Mandatory)][string]$LiteralPath)
     if (-not (Test-Path -LiteralPath $LiteralPath)) { return }
     if ($DryRun) { Write-Log 'INFO' "DryRun: would remove $LiteralPath"; return }
@@ -55,14 +57,14 @@ foreach($path in $paths){
     }
 }
 if($Aggressive){
-    $profiles=Get-CimInstance Win32_UserProfile -ErrorAction Stop | Where-Object { -not $_.Special -and $_.LocalPath -like 'C:\Users\*' }
-    foreach($profile in $profiles){
-        $profilePath=$profile.LocalPath
+    ${userProfile}s=Get-CimInstance Win32_UserProfile -ErrorAction Stop | Where-Object { -not $_.Special -and $_.LocalPath -like 'C:\Users\*' }
+    foreach(${userProfile} in ${userProfile}s){
+        ${userProfile}Path=${userProfile}.LocalPath
         foreach($relative in @('AppData\Local\Google\Chrome\User Data\Default\Cache',
             'AppData\Local\Google\Chrome\User Data\Default\GPUCache',
             'AppData\Local\Microsoft\Edge\User Data\Default\Cache',
             'AppData\Local\Microsoft\Edge\User Data\Default\GPUCache')){
-            $cache=Join-Path $profilePath $relative
+            $cache=Join-Path ${userProfile}Path $relative
             if(Test-Path -LiteralPath $cache -PathType Container){
                 Get-ChildItem -LiteralPath $cache -Force -ErrorAction SilentlyContinue | ForEach-Object { Remove-Safely -LiteralPath $_.FullName }
             }
@@ -71,20 +73,19 @@ if($Aggressive){
 }
 if($RemoveInactiveProfiles){
     $cutoff=(Get-Date).AddDays(-$DaysOld)
-    $profiles=Get-CimInstance Win32_UserProfile -ErrorAction Stop | Where-Object {
+    ${userProfile}s=Get-CimInstance Win32_UserProfile -ErrorAction Stop | Where-Object {
         -not $_.Special -and -not $_.Loaded -and $_.LocalPath -like 'C:\Users\*' -and $_.LastUseTime -and $_.LastUseTime -lt $cutoff
     }
-    foreach($profile in $profiles){
-        $path=$profile.LocalPath
-        if($DryRun){Write-Log 'INFO' "DryRun: would remove inactive profile $path (last use $($profile.LastUseTime))"}
-        elseif($PSCmdlet.ShouldProcess($path,"Delete inactive Windows user profile last used $($profile.LastUseTime)")){
-            Remove-CimInstance -InputObject $profile -ErrorAction Stop
+    foreach(${userProfile} in ${userProfile}s){
+        $path=${userProfile}.LocalPath
+        if($DryRun){Write-Log 'INFO' "DryRun: would remove inactive profile $path (last use $(${userProfile}.LastUseTime))"}
+        elseif($PSCmdlet.ShouldProcess($path,"Delete inactive Windows user profile last used $(${userProfile}.LastUseTime)")){
+            Remove-CimInstance -InputObject ${userProfile} -ErrorAction Stop
             Write-Log 'INFO' "Removed inactive profile $path"
         }
     }
 }
 if($Reboot){
-    if(-not $Aggressive){throw 'The -Reboot option requires -Aggressive.'}
     if($DryRun){Write-Log 'INFO' 'DryRun: would reboot.'}
     elseif($PSCmdlet.ShouldProcess($env:COMPUTERNAME,'Restart computer in 60 seconds')){
         shutdown.exe /r /t 60 /c 'System cleanup requested reboot by HB-Admin'
