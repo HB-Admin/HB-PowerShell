@@ -35,13 +35,5 @@ function Write-Log {
     }
 }
 
-function Write-ErrorLog {
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory)][string]$Message,
-        [ValidatePattern('^[A-Za-z0-9_-]+$')][string]$ScriptName = 'script'
-    )
-    Write-Log -Message $Message -Level 'ERROR' -ScriptName $ScriptName
-}
+Export-ModuleMember -Function Get-LogFile, Write-Log
 
-Export-ModuleMember -Function Get-LogFile, Write-Log, Write-ErrorLog
