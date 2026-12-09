@@ -46,7 +46,7 @@ foreach($user in $staleUsers){
                 } catch {
                     $disableStatus='Failed'
                     $errors.Add("Disable: $($_.Exception.Message)")
-                    Write-ErrorLog -Message "Failed to disable $($user.SamAccountName): $_" -ScriptName $scriptName
+                    Write-Log -Level ERROR -Message "Failed to disable $($user.SamAccountName): $_" -ScriptName $scriptName
                 }
             } else {$disableStatus='NotApproved'}
         }
@@ -59,7 +59,7 @@ foreach($user in $staleUsers){
                 } catch {
                     $moveStatus='Failed'
                     $errors.Add("Move: $($_.Exception.Message)")
-                    Write-ErrorLog -Message "Failed to move $($user.SamAccountName): $_" -ScriptName $scriptName
+                    Write-Log -Level ERROR -Message "Failed to move $($user.SamAccountName): $_" -ScriptName $scriptName
                 }
             } else {$moveStatus='NotApproved'}
         }
