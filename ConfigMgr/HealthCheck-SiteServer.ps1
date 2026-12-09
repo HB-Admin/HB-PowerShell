@@ -29,7 +29,7 @@ $cimSession=$null
 try {
     $sessionOption=New-CimSessionOption -Protocol Dcom
     $cimSession=New-CimSession -ComputerName $SiteServer -SessionOption $sessionOption -ErrorAction Stop
-    Get-CimInstance -CimSession $cimSession -Namespace $namespace -ClassName SMS_ProviderLocation -ErrorAction Stop | Out-Null
+    Get-CimInstance -CimSession $cimSession -Namespace 'root\SMS' -ClassName SMS_ProviderLocation -Filter "SiteCode='$SiteCode'" -ErrorAction Stop | Out-Null
     $site=Get-CimInstance -CimSession $cimSession -Namespace $namespace -ClassName SMS_Site -ErrorAction Stop |
         Where-Object SiteCode -eq $SiteCode | Select-Object -First 1
     if(-not $site){throw "Site '$SiteCode' was not returned by the SMS Provider."}
