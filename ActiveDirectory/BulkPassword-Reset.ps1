@@ -39,9 +39,9 @@ if (Test-Path $modulePath) { Import-Module $modulePath -Force }
 $scriptName = 'Password-Reset-Bulk'
 Write-Log -Message "Starting $scriptName (DryRun=$DryRun)" -Level INFO -ScriptName $scriptName
 
-if (-not $DefaultPassword) {
-    $securePassword = Read-Host "Enter default password (secure)" -AsSecureString
-    $DefaultPassword = $securePassword
+if (-not $DryRun -and -not $DefaultPassword) {
+    $DefaultPassword = Read-Host "Enter default password (secure)" -AsSecureString
+    if (-not $DefaultPassword -or $DefaultPassword.Length -eq 0) { throw "A non-empty password is required." }
 }
 
 $entries = @()
@@ -54,11 +54,20 @@ if ($InputCsv) {
 
 $results = @()
 foreach ($e in $entries) {
-    $sam = $e.SamAccountName
+    $sam = ([string]$e.SamAccountName).Trim()
+    if ([string]::IsNullOrWhiteSpace($sam)) {
+        Write-Warning "Skipping CSV row with an empty SamAccountName."
+        continue
+    }
     if ($e.PSObject.Properties.Name -contains 'NewPassword' -and -not [string]::IsNullOrWhiteSpace([string]$e.NewPassword)) {
         throw "Plain-text NewPassword values in the CSV are not supported. Supply the password securely through -DefaultPassword or the secure prompt."
     }
     $newPass = $DefaultPassword
+    $entryForceChange = $ForceChange.IsPresent
+    if (-not $entryForceChange -and $e.PSObject.Properties.Name -contains 'ForceChange' -and -not [string]::IsNullOrWhiteSpace([string]$e.ForceChange)) {
+        try { $entryForceChange = [System.Convert]::ToBoolean([string]$e.ForceChange) }
+        catch { throw "Invalid ForceChange value '$($e.ForceChange)' for account '$sam'. Use true or false." }
+    }
     Write-Log -Message "Processing password reset for $sam" -Level INFO -ScriptName $scriptName
 
     if ($DryRun) {
@@ -69,7 +78,7 @@ foreach ($e in $entries) {
 
     try {
         Set-ADAccountPassword -Identity $sam -Reset -NewPassword $newPass -ErrorAction Stop
-        if ($ForceChange) {
+        if ($entryForceChange) {
             Set-ADUser -Identity $sam -ChangePasswordAtLogon $true -ErrorAction Stop
         }
         Write-Log -Message "Reset password for $sam" -Level INFO -ScriptName $scriptName
