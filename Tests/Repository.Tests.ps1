@@ -197,8 +197,8 @@ Describe 'Configuration Manager provider namespace contracts' {
             'ConfigMgr/Report-DeploymentStatus.ps1'
         )) {
             $content = Get-Content -LiteralPath (Join-Path $script:repositoryRoot $relativePath) -Raw
-            $content | Should -Match "-Namespace 'root\\\\SMS'[^\\r\\n]*-ClassName SMS_ProviderLocation"
-            $content | Should -Not -Match '-Namespace \\$namespace[^\\r\\n]*-ClassName SMS_ProviderLocation'
+            $content | Should -Match ([regex]::Escape("-Namespace 'root\SMS'"))
+            $content | Should -Not -Match ([regex]::Escape('-Namespace $namespace'))
         }
     }
 }
@@ -207,7 +207,7 @@ Describe 'Patch compliance registry resilience' {
     It 'handles a missing PendingFileRenameOperations registry value safely' {
         $scriptPath = Join-Path $script:repositoryRoot 'Automation/Report-PatchCompliance.ps1'
         $content = Get-Content -LiteralPath $scriptPath -Raw
-        $content | Should -Match "sessionManager -and \\$sessionManager\\.PSObject\\.Properties\\['PendingFileRenameOperations'\\]"
+        $content.Contains("if(`$sessionManager -and `$sessionManager.PSObject.Properties['PendingFileRenameOperations'] -and `$sessionManager.PendingFileRenameOperations)") | Should -BeTrue
     }
 }
 
