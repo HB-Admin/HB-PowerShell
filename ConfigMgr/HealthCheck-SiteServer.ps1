@@ -25,17 +25,20 @@ function Write-Log {
 }
 $namespace="root\SMS\site_$SiteCode"
 Write-Log "Starting site-server health check. Provider=$SiteServer SiteCode=$SiteCode"
+$cimSession=$null
 try {
-    Get-CimInstance -ComputerName $SiteServer -Namespace $namespace -ClassName SMS_ProviderLocation -ErrorAction Stop | Out-Null
-    $site=Get-CimInstance -ComputerName $SiteServer -Namespace $namespace -ClassName SMS_Site -ErrorAction Stop |
+    $sessionOption=New-CimSessionOption -Protocol Dcom
+    $cimSession=New-CimSession -ComputerName $SiteServer -SessionOption $sessionOption -ErrorAction Stop
+    Get-CimInstance -CimSession $cimSession -Namespace $namespace -ClassName SMS_ProviderLocation -ErrorAction Stop | Out-Null
+    $site=Get-CimInstance -CimSession $cimSession -Namespace $namespace -ClassName SMS_Site -ErrorAction Stop |
         Where-Object SiteCode -eq $SiteCode | Select-Object -First 1
     if(-not $site){throw "Site '$SiteCode' was not returned by the SMS Provider."}
 
-    $siteDefinition=Get-CimInstance -ComputerName $SiteServer -Namespace $namespace -ClassName SMS_SCI_SiteDefinition -Filter "SiteCode='$SiteCode'" -ErrorAction Stop |
+    $siteDefinition=Get-CimInstance -CimSession $cimSession -Namespace $namespace -ClassName SMS_SCI_SiteDefinition -Filter "SiteCode='$SiteCode'" -ErrorAction Stop |
         Select-Object -First 1
-    $siteSystems=@(Get-CimInstance -ComputerName $SiteServer -Namespace $namespace -ClassName SMS_SCI_SysResUse -Filter "SiteCode='$SiteCode'" -ErrorAction Stop)
+    $siteSystems=@(Get-CimInstance -CimSession $cimSession -Namespace $namespace -ClassName SMS_SCI_SysResUse -Filter "SiteCode='$SiteCode'" -ErrorAction Stop)
 
-    $services=@(Get-CimInstance -ComputerName $SiteServer -ClassName Win32_Service -Filter "Name='SMS_EXECUTIVE' OR Name='SMS_SITE_COMPONENT_MANAGER'" -ErrorAction Stop)
+    $services=@(Get-CimInstance -CimSession $cimSession -ClassName Win32_Service -Filter "Name='SMS_EXECUTIVE' OR Name='SMS_SITE_COMPONENT_MANAGER'" -ErrorAction Stop)
     $serviceStatus=foreach($name in 'SMS_EXECUTIVE','SMS_SITE_COMPONENT_MANAGER'){
         $service=$services | Where-Object Name -eq $name | Select-Object -First 1
         [pscustomobject]@{ServiceName=$name;Status=$(if($service){$service.State}else{'NotInstalled'})}
@@ -64,10 +67,10 @@ try {
         }
     }
 
-    $processors=@(Get-CimInstance -ComputerName $SiteServer -ClassName Win32_Processor -ErrorAction Stop)
-    $computer=Get-CimInstance -ComputerName $SiteServer -ClassName Win32_ComputerSystem -ErrorAction Stop
-    $operatingSystem=Get-CimInstance -ComputerName $SiteServer -ClassName Win32_OperatingSystem -ErrorAction Stop
-    $disks=@(Get-CimInstance -ComputerName $SiteServer -ClassName Win32_LogicalDisk -Filter 'DriveType=3' -ErrorAction Stop)
+    $processors=@(Get-CimInstance -CimSession $cimSession -ClassName Win32_Processor -ErrorAction Stop)
+    $computer=Get-CimInstance -CimSession $cimSession -ClassName Win32_ComputerSystem -ErrorAction Stop
+    $operatingSystem=Get-CimInstance -CimSession $cimSession -ClassName Win32_OperatingSystem -ErrorAction Stop
+    $disks=@(Get-CimInstance -CimSession $cimSession -ClassName Win32_LogicalDisk -Filter 'DriveType=3' -ErrorAction Stop)
     $freeDiskBytes=($disks | Measure-Object -Property FreeSpace -Sum).Sum
     $freeMemoryGB=[math]::Round(([double]$operatingSystem.FreePhysicalMemory / 1MB),2)
     $roleSummary=@($siteSystems | ForEach-Object {
@@ -103,4 +106,6 @@ try {
 } catch {
     Write-Log "ERROR: $($_.Exception.Message)"
     throw
+} finally {
+    if($cimSession){Remove-CimSession -CimSession $cimSession -ErrorAction SilentlyContinue}
 }
