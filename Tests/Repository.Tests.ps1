@@ -221,7 +221,7 @@ Describe 'Server uptime report behavior' {
 
 
 Describe 'Entra ID bulk provisioning logging contract' {
-    It 'uses the logging module exported command after successful user creation' {
+    It 'uses the unified Write-Log command after successful user creation' {
         $scriptPath = Join-Path $script:repositoryRoot 'EntraID/EntraID-BulkUserCreation.ps1'
         $scriptContent = Get-Content -LiteralPath $scriptPath -Raw
         $scriptContent | Should -Match 'Write-Log -Message "Created user'
@@ -231,8 +231,8 @@ Describe 'Entra ID bulk provisioning logging contract' {
 
 
 Describe 'Repository logging command contract' {
-    It 'uses the exported Write-Log command and never calls legacy logger names' {
-        $unresolvedLoggerCalls = foreach ($file in $script:powerShellFiles) {
+    It 'does not call legacy logger names anywhere in the repository' {
+        $legacyLoggerCalls = foreach ($file in $script:powerShellFiles) {
             $tokens = $null
             $parseErrors = $null
             $ast = [System.Management.Automation.Language.Parser]::ParseFile(
@@ -244,7 +244,14 @@ Describe 'Repository logging command contract' {
                     $node.GetCommandName() -in @('Write-HBLog','Write-ErrorLog')
             }, $true) | ForEach-Object { "$($file.FullName):$($_.Extent.StartLineNumber)" }
         }
-        $unresolvedLoggerCalls | Should -BeNullOrEmpty
+        $legacyLoggerCalls | Should -BeNullOrEmpty
+    }
+
+    It 'exports Write-Log from the logging module' {
+        $moduleContent = Get-Content -LiteralPath (Join-Path $script:repositoryRoot 'Modules/Logging-Utility/Logging-Utility.psm1') -Raw
+        $moduleContent | Should -Match 'function Write-Log'
+        $moduleContent | Should -Match 'Export-ModuleMember -Function Get-LogFile, Write-Log'
+        $moduleContent | Should -Not -Match 'Write-HBLog|Write-ErrorLog'
     }
 }
 
