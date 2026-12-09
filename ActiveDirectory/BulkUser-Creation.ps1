@@ -36,7 +36,10 @@ foreach($u in $users){
     $display=if($u.DisplayName){([string]$u.DisplayName).Trim()}else{"$($u.GivenName) $($u.Surname)".Trim()}
     $groups=if($u.Groups){@($u.Groups -split ';'|ForEach-Object{$_.Trim()}|Where-Object{$_})}else{@()}
     if($DryRun){$results.Add([pscustomobject]@{SamAccountName=$sam;Status='DryRun';Details="Would create in $dnOU and add groups: $($groups -join ', ')"});continue}
-    if(-not $PSCmdlet.ShouldProcess($sam,"Create disabled AD user in '$dnOU'")){continue}
+    if(-not $PSCmdlet.ShouldProcess($sam,"Create disabled AD user in '$dnOU'")){
+        $results.Add([pscustomobject]@{SamAccountName=$sam;Status='NotProcessed';Details='Action was not approved or -WhatIf was specified.'})
+        continue
+    }
     try{
         Get-ADOrganizationalUnit -Identity $dnOU -ErrorAction Stop|Out-Null
         if(Get-ADUser -Filter "SamAccountName -eq '$($sam.Replace("'","''"))'" -ErrorAction Stop){
