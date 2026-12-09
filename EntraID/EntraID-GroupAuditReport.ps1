@@ -55,6 +55,6 @@ try {
 }
 catch {
     Write-Error "Group audit failed: $($_.Exception.Message)"
-    if (Get-Command Write-ErrorLog -ErrorAction SilentlyContinue) { Write-ErrorLog -Message $_.Exception.Message -ScriptName $scriptName }
+    if (Get-Command Write-ErrorLog -ErrorAction SilentlyContinue) { Write-Log -Level ERROR -Message $_.Exception.Message -ScriptName $scriptName }
     throw
 }
