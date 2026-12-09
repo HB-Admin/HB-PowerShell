@@ -1,8 +1,9 @@
 BeforeAll {
     $repositoryRoot = Split-Path -Parent $PSScriptRoot
-    $scriptFiles = @(
-        Get-ChildItem -Path $repositoryRoot -Filter '*.ps1' -File -Recurse |
+    $powerShellFiles = @(
+        Get-ChildItem -Path $repositoryRoot -File -Recurse |
             Where-Object {
+                $_.Extension -in '.ps1', '.psm1', '.psd1' -and
                 $_.FullName -notmatch '[\\/](\.git|TestResults)[\\/]'
             } |
             Sort-Object FullName
@@ -10,19 +11,19 @@ BeforeAll {
 }
 
 Describe 'PowerShell repository integrity' {
-    It 'contains PowerShell scripts to validate' {
-        $scriptFiles.Count | Should -BeGreaterThan 0
+    It 'contains PowerShell source files to validate' {
+        $powerShellFiles.Count | Should -BeGreaterThan 0
     }
 
-    It 'contains no empty PowerShell scripts' {
-        $emptyFiles = @($scriptFiles | Where-Object Length -eq 0)
+    It 'contains no empty PowerShell source files' {
+        $emptyFiles = @($powerShellFiles | Where-Object Length -eq 0)
         $emptyFiles.FullName | Should -BeNullOrEmpty
     }
 
-    It 'parses every PowerShell script without syntax errors' {
+    It 'parses every PowerShell source file without syntax errors' {
         $parseFailures = [System.Collections.Generic.List[string]]::new()
 
-        foreach ($file in $scriptFiles) {
+        foreach ($file in $powerShellFiles) {
             $tokens = $null
             $parseErrors = $null
 
@@ -42,9 +43,9 @@ Describe 'PowerShell repository integrity' {
         $parseFailures | Should -BeNullOrEmpty
     }
 
-    It 'keeps every script within the repository root' {
+    It 'keeps every discovered PowerShell source file within the repository root' {
         $outsideRoot = @(
-            $scriptFiles | Where-Object {
+            $powerShellFiles | Where-Object {
                 -not $_.FullName.StartsWith(
                     $repositoryRoot,
                     [System.StringComparison]::OrdinalIgnoreCase
