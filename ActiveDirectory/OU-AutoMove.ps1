@@ -48,7 +48,7 @@ if ($RulesCsv) {
     try {
         $rules = Import-Csv -Path $RulesCsv
     } catch {
-        Write-ErrorLog -Message "Failed to load rules CSV $RulesCsv: $_" -ScriptName $scriptName
+        Write-ErrorLog -Message "Failed to load rules CSV ${RulesCsv}: $_" -ScriptName $scriptName
         throw
     }
 } else {
