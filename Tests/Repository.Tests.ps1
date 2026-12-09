@@ -1,7 +1,7 @@
 BeforeAll {
-    $repositoryRoot = Split-Path -Parent $PSScriptRoot
-    $powerShellFiles = @(
-        Get-ChildItem -Path $repositoryRoot -File -Recurse |
+    $script:repositoryRoot = Split-Path -Parent $PSScriptRoot
+    $script:powerShellFiles = @(
+        Get-ChildItem -Path $script:repositoryRoot -File -Recurse |
             Where-Object {
                 $_.Extension -in '.ps1', '.psm1', '.psd1' -and
                 $_.FullName -notmatch '[\\/](\.git|TestResults)[\\/]'
@@ -12,18 +12,18 @@ BeforeAll {
 
 Describe 'PowerShell repository integrity' {
     It 'contains PowerShell source files to validate' {
-        $powerShellFiles.Count | Should -BeGreaterThan 0
+        $script:powerShellFiles.Count | Should -BeGreaterThan 0
     }
 
     It 'contains no empty PowerShell source files' {
-        $emptyFiles = @($powerShellFiles | Where-Object Length -eq 0)
+        $emptyFiles = @($script:powerShellFiles | Where-Object Length -eq 0)
         $emptyFiles.FullName | Should -BeNullOrEmpty
     }
 
     It 'parses every PowerShell source file without syntax errors' {
         $parseFailures = [System.Collections.Generic.List[string]]::new()
 
-        foreach ($file in $powerShellFiles) {
+        foreach ($file in $script:powerShellFiles) {
             $tokens = $null
             $parseErrors = $null
 
@@ -49,9 +49,9 @@ Describe 'PowerShell repository integrity' {
 
     It 'keeps every discovered PowerShell source file within the repository root' {
         $outsideRoot = @(
-            $powerShellFiles | Where-Object {
+            $script:powerShellFiles | Where-Object {
                 -not $_.FullName.StartsWith(
-                    $repositoryRoot,
+                    $script:repositoryRoot,
                     [System.StringComparison]::OrdinalIgnoreCase
                 )
             }
@@ -63,39 +63,39 @@ Describe 'PowerShell repository integrity' {
 
 Describe 'Production safety regression checks' {
     BeforeAll {
-        $gpoRestore = Get-Content -LiteralPath (Join-Path $repositoryRoot 'Automation/GPO-BackupAndRestore.ps1') -Raw
-        $ouMove = Get-Content -LiteralPath (Join-Path $repositoryRoot 'ActiveDirectory/OU-AutoMove.ps1') -Raw
-        $passwordReset = Get-Content -LiteralPath (Join-Path $repositoryRoot 'ActiveDirectory/BulkPassword-Reset.ps1') -Raw
-        $userCreation = Get-Content -LiteralPath (Join-Path $repositoryRoot 'ActiveDirectory/BulkUser-Creation.ps1') -Raw
+        $script:gpoRestore = Get-Content -LiteralPath (Join-Path $script:repositoryRoot 'Automation/GPO-BackupAndRestore.ps1') -Raw
+        $script:ouMove = Get-Content -LiteralPath (Join-Path $script:repositoryRoot 'ActiveDirectory/OU-AutoMove.ps1') -Raw
+        $script:passwordReset = Get-Content -LiteralPath (Join-Path $script:repositoryRoot 'ActiveDirectory/BulkPassword-Reset.ps1') -Raw
+        $script:userCreation = Get-Content -LiteralPath (Join-Path $script:repositoryRoot 'ActiveDirectory/BulkUser-Creation.ps1') -Raw
     }
 
     It 'validates and restores GPO backups using the BackupId property' {
-        $gpoRestore | Should -Match '\$backup\.BackupId'
-        $gpoRestore | Should -Match 'Restore-GPO\s+-BackupId\s+\$backup\.BackupId'
-        $gpoRestore | Should -Not -Match '\$backup\.Id\b'
+        $script:gpoRestore | Should -Match '\$backup\.BackupId'
+        $script:gpoRestore | Should -Match 'Restore-GPO\s+-BackupId\s+\$backup\.BackupId'
+        $script:gpoRestore | Should -Not -Match '\$backup\.Id\b'
     }
 
     It 'requires explicit OU move rules and does not contain a sample production target' {
-        $ouMove | Should -Match '\[Parameter\(Mandatory\)\].*\[string\]\$RulesCsv'
-        $ouMove | Should -Not -Match 'contoso\.com'
-        $ouMove | Should -Match 'Get-ADOrganizationalUnit'
-        $ouMove | Should -Match 'Get-ADUser -LDAPFilter'
-        $ouMove | Should -Not -Match 'Get-ADObject -LDAPFilter'
-        $ouMove | Should -Match '\$PSCmdlet\.ShouldProcess'
+        $script:ouMove | Should -Match '\[Parameter\(Mandatory\)\].*\[string\]\$RulesCsv'
+        $script:ouMove | Should -Not -Match 'contoso\.com'
+        $script:ouMove | Should -Match 'Get-ADOrganizationalUnit'
+        $script:ouMove | Should -Match 'Get-ADUser -LDAPFilter'
+        $script:ouMove | Should -Not -Match 'Get-ADObject -LDAPFilter'
+        $script:ouMove | Should -Match '\$PSCmdlet\.ShouldProcess'
     }
 
     It 'protects bulk password resets with ShouldProcess and rejects plaintext CSV passwords' {
-        $passwordReset | Should -Match 'SupportsShouldProcess'
-        $passwordReset | Should -Match '\$PSCmdlet\.ShouldProcess'
-        $passwordReset | Should -Match 'Plain-text NewPassword values are not supported'
-        $passwordReset | Should -Not -Match 'ConvertTo-SecureString.+AsPlainText'
+        $script:passwordReset | Should -Match 'SupportsShouldProcess'
+        $script:passwordReset | Should -Match '\$PSCmdlet\.ShouldProcess'
+        $script:passwordReset | Should -Match 'Plain-text NewPassword values are not supported'
+        $script:passwordReset | Should -Not -Match 'ConvertTo-SecureString.+AsPlainText'
     }
 
     It 'does not enable newly created users after any requested group assignment fails' {
-        $userCreation | Should -Match '(?s)if\(\$groupErrors\.Count\).*?continue.*?if\(\$EnableAccounts\)'
-        $userCreation | Should -Match 'CreatedDisabled_EnableFailed'
-        $userCreation | Should -Match 'Get-ADGroup -Identity'
-        $userCreation | Should -Match 'SupportsShouldProcess'
+        $script:userCreation | Should -Match '(?s)if\(\$groupErrors\.Count\).*?continue.*?if\(\$EnableAccounts\)'
+        $script:userCreation | Should -Match 'CreatedDisabled_EnableFailed'
+        $script:userCreation | Should -Match 'Get-ADGroup -Identity'
+        $script:userCreation | Should -Match 'SupportsShouldProcess'
     }
 }
 
@@ -110,7 +110,7 @@ Describe 'Destructive operation safety' {
             'Stop-Service','Unregister-ScheduledTask','wevtutil.exe','shutdown.exe','dism.exe',
             'sfc.exe','icacls.exe'
         )
-        $unsafeFiles = foreach ($file in $powerShellFiles) {
+        $unsafeFiles = foreach ($file in $script:powerShellFiles) {
             $tokens = $null
             $parseErrors = $null
             $ast = [System.Management.Automation.Language.Parser]::ParseFile(
@@ -143,63 +143,62 @@ Describe 'Destructive operation safety' {
 
 Describe 'Configuration Manager WMI contract checks' {
     BeforeAll {
-        $boundaryReport = Get-Content -LiteralPath (Join-Path $repositoryRoot 'ConfigMgr/Report-BoundaryGroup.ps1') -Raw
-        $deploymentReport = Get-Content -LiteralPath (Join-Path $repositoryRoot 'ConfigMgr/Report-DeploymentStatus.ps1') -Raw
-        $siteServerHealth = Get-Content -LiteralPath (Join-Path $repositoryRoot 'ConfigMgr/HealthCheck-SiteServer.ps1') -Raw
+        $script:boundaryReport = Get-Content -LiteralPath (Join-Path $script:repositoryRoot 'ConfigMgr/Report-BoundaryGroup.ps1') -Raw
+        $script:deploymentReport = Get-Content -LiteralPath (Join-Path $script:repositoryRoot 'ConfigMgr/Report-DeploymentStatus.ps1') -Raw
+        $script:siteServerHealth = Get-Content -LiteralPath (Join-Path $script:repositoryRoot 'ConfigMgr/HealthCheck-SiteServer.ps1') -Raw
     }
 
     It 'uses the documented plural boundary-group site-systems class and membership class' {
-        $boundaryReport | Should -Match 'SMS_BoundaryGroupSiteSystems'
-        $boundaryReport | Should -Match 'SMS_BoundaryGroupMembers'
-        $boundaryReport | Should -Not -Match 'SMS_BoundaryGroupSiteSystem\b'
-        $boundaryReport | Should -Not -Match 'SMS_BoundaryGroupBoundary\b'
+        $script:boundaryReport | Should -Match 'SMS_BoundaryGroupSiteSystems'
+        $script:boundaryReport | Should -Match 'SMS_BoundaryGroupMembers'
+        $script:boundaryReport | Should -Not -Match 'SMS_BoundaryGroupSiteSystem\b'
+        $script:boundaryReport | Should -Not -Match 'SMS_BoundaryGroupBoundary\b'
     }
 
     It 'maps the documented IPv6 prefix and IP range boundary types correctly' {
-        $boundaryReport | Should -Match "2 \{'IPv6Prefix'\}"
-        $boundaryReport | Should -Match "3 \{'IPRange'\}"
+        $script:boundaryReport | Should -Match "2 \{'IPv6Prefix'\}"
+        $script:boundaryReport | Should -Match "3 \{'IPRange'\}"
     }
 
     It 'uses documented deployment and summary fields instead of unsupported property names' {
-        $deploymentReport | Should -Match 'DeploymentName'
-        $deploymentReport | Should -Match 'TargetName'
-        $deploymentReport | Should -Match 'NumberSuccess'
-        $deploymentReport | Should -Match 'NumberErrors'
-        $deploymentReport | Should -Not -Match 'PackageType|PackageName|LastEnforcementMessageTime'
+        $script:deploymentReport | Should -Match 'DeploymentName'
+        $script:deploymentReport | Should -Match 'TargetName'
+        $script:deploymentReport | Should -Match 'NumberSuccess'
+        $script:deploymentReport | Should -Match 'NumberErrors'
+        $script:deploymentReport | Should -Not -Match 'PackageType|PackageName|LastEnforcementMessageTime'
     }
 }
 
 
 Describe 'Configuration Manager site-server health contracts' {
     BeforeAll {
-        $siteServerHealth = Get-Content -LiteralPath (Join-Path $repositoryRoot 'ConfigMgr/HealthCheck-SiteServer.ps1') -Raw
+        $script:siteServerHealth = Get-Content -LiteralPath (Join-Path $script:repositoryRoot 'ConfigMgr/HealthCheck-SiteServer.ps1') -Raw
     }
 
     It 'reads site definitions and site-system roles from their documented classes' {
-        $siteServerHealth | Should -Match 'SMS_SCI_SiteDefinition'
-        $siteServerHealth | Should -Match 'SMS_SCI_SysResUse'
-        $siteServerHealth | Should -Not -Match '\$role\.RoleName|\$role\.RoleState'
+        $script:siteServerHealth | Should -Match 'SMS_SCI_SiteDefinition'
+        $script:siteServerHealth | Should -Match 'SMS_SCI_SysResUse'
+        $script:siteServerHealth | Should -Not -Match '\$role\.RoleName|\$role\.RoleState'
     }
 
     It 'queries host metrics on the requested site server and converts free memory from KB to GB' {
-        $siteServerHealth | Should -Match 'New-CimSessionOption -Protocol Dcom'
-        $siteServerHealth | Should -Match 'Get-CimInstance -CimSession \$cimSession'
-        $siteServerHealth | Should -Match 'FreePhysicalMemory / 1MB'
+        $script:siteServerHealth | Should -Match 'New-CimSessionOption -Protocol Dcom'
+        $script:siteServerHealth | Should -Match 'Get-CimInstance -CimSession \$cimSession'
+        $script:siteServerHealth | Should -Match 'FreePhysicalMemory / 1MB'
     }
 }
 
 Describe 'Server uptime report behavior' {
     It 'keeps failed hosts in the exported report while preserving successful host data' {
-        $scriptPath = Join-Path $repositoryRoot 'Automation/Report-ServerUptime.ps1'
+        $scriptPath = Join-Path $script:repositoryRoot 'Automation/Report-ServerUptime.ps1'
         $inputFile = Join-Path $TestDrive 'computers.txt'
         $outputFile = Join-Path $TestDrive 'uptime.csv'
         @('good01', 'bad01') | Set-Content -LiteralPath $inputFile
 
         if (-not (Get-Command Get-CimInstance -ErrorAction SilentlyContinue)) {
-            function Get-CimInstance {
-                param([string]$ClassName, [string]$ComputerName)
-                throw 'Get-CimInstance test stub should always be mocked.'
-            }
+            Set-Item -Path Function:\Get-CimInstance -Value ([scriptblock]::Create(
+                "param(`$ClassName,`$ComputerName) throw 'Get-CimInstance test stub should always be mocked.'"
+            ))
         }
 
         Mock Get-CimInstance {
