@@ -10,6 +10,7 @@
 param(
     [ValidateRange(1,3650)][int]$DaysInactive=90,
     [string]$QuarantineOU,
+    [string]$SearchBase,
     [switch]$Disable,
     [switch]$DryRun,
     [string]$OutputCsv
@@ -20,10 +21,16 @@ Import-Module ActiveDirectory -ErrorAction Stop
 $modulePath=Join-Path $PSScriptRoot '..\Modules\Logging-Utility\Logging-Utility.psm1'
 if(Test-Path $modulePath){Import-Module $modulePath -Force}
 $scriptName='InactiveAccount-Cleanup'
+if(($Disable -or $QuarantineOU) -and -not $SearchBase){
+    throw 'Specify -SearchBase when disabling or quarantining accounts so changes are limited to an explicitly approved OU.'
+}
+if($SearchBase){Get-ADOrganizationalUnit -Identity $SearchBase -ErrorAction Stop|Out-Null}
 $cutoff=(Get-Date).AddDays(-$DaysInactive)
 Write-Log -Message "Starting $scriptName; cutoff=$cutoff DryRun=$DryRun" -Level INFO -ScriptName $scriptName
 if($QuarantineOU){Get-ADOrganizationalUnit -Identity $QuarantineOU -ErrorAction Stop|Out-Null}
-$staleUsers=@(Get-ADUser -Filter {Enabled -eq $true} -Properties LastLogonDate,WhenCreated,LastLogonTimestamp | Where-Object {
+$userQuery=@{Filter={Enabled -eq $true};Properties=@('LastLogonDate','WhenCreated','LastLogonTimestamp');ErrorAction='Stop'}
+if($SearchBase){$userQuery.SearchBase=$SearchBase}
+$staleUsers=@(Get-ADUser @userQuery | Where-Object {
     if($_.LastLogonDate){$_.LastLogonDate -lt $cutoff}else{$_.WhenCreated -lt $cutoff}
 })
 Write-Log -Message "Found $($staleUsers.Count) potentially inactive accounts." -Level INFO -ScriptName $scriptName
