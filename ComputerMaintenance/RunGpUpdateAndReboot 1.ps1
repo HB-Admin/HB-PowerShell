@@ -23,20 +23,30 @@ param(
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
-foreach($computer in ($ComputerName|ForEach-Object{$_.Trim()}|Where-Object{$_}|Select-Object -Unique)){
-    if(-not $PSCmdlet.ShouldProcess($computer,("Run gpupdate /force{0}" -f $(if($Reboot){' and restart'}else{''})))){continue}
+$results=foreach($computer in ($ComputerName|ForEach-Object{$_.Trim()}|Where-Object{$_}|Select-Object -Unique)){
+    if(-not $PSCmdlet.ShouldProcess($computer,("Run gpupdate /force{0}" -f $(if($Reboot){' and schedule restart'}else{''})))){
+        [pscustomobject]@{ComputerName=$computer;Success=$false;RestartScheduled=$false;Output=$null;Error='Not approved or -WhatIf specified.'}
+        continue
+    }
     try{
         $invokeParams=@{ComputerName=$computer;ErrorAction='Stop';ScriptBlock={
             param([bool]$RestartAfterUpdate)
             $output=& gpupdate.exe /force 2>&1
             $exitCode=$LASTEXITCODE
             if($exitCode -ne 0){throw "gpupdate.exe failed with exit code $exitCode. $($output -join ' ')"}
-            if($RestartAfterUpdate){Restart-Computer -Force -ErrorAction Stop}
-            [pscustomobject]@{ComputerName=$env:COMPUTERNAME;GpUpdateExitCode=$exitCode;RestartRequested=$RestartAfterUpdate;Output=($output -join ' ')}
+            $restartScheduled=$false
+            if($RestartAfterUpdate){
+                & shutdown.exe /r /t 60 /c 'Group Policy refresh completed; scheduled restart.'
+                if($LASTEXITCODE -ne 0){throw "shutdown.exe failed with exit code $LASTEXITCODE."}
+                $restartScheduled=$true
+            }
+            [pscustomobject]@{ComputerName=$env:COMPUTERNAME;GpUpdateExitCode=$exitCode;RestartScheduled=$restartScheduled;Output=($output -join ' ')}
         };ArgumentList=[bool]$Reboot}
         if($Credential){$invokeParams.Credential=$Credential}
-        Invoke-Command @invokeParams
+        $remoteResult=Invoke-Command @invokeParams
+        [pscustomobject]@{ComputerName=$computer;Success=$true;RestartScheduled=[bool]$remoteResult.RestartScheduled;Output=$remoteResult.Output;Error=$null}
     }catch{
-        Write-Error "Failed to process ${computer}: $($_.Exception.Message)"
+        [pscustomobject]@{ComputerName=$computer;Success=$false;RestartScheduled=$false;Output=$null;Error=$_.Exception.Message}
     }
 }
+$results
