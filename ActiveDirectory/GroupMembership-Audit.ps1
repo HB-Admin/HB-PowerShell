@@ -61,13 +61,13 @@ if ($InputCsv) {
         }
         $Group += $csv.GroupName
     } catch {
-        Write-ErrorLog -Message "Failed to read CSV ${InputCsv}: $_" -ScriptName $scriptName
+        Write-Log -Level ERROR -Message "Failed to read CSV ${InputCsv}: $_" -ScriptName $scriptName
         throw
     }
 }
 
 if (-not $Group -or $Group.Count -eq 0) {
-    Write-ErrorLog -Message "No groups specified" -ScriptName $scriptName
+    Write-Log -Level ERROR -Message "No groups specified" -ScriptName $scriptName
     throw "No groups specified"
 }
 
@@ -95,7 +95,7 @@ foreach ($g in $Group) {
         }
         Write-Log -Message "Exported members for $g to $csvPath" -Level INFO -ScriptName $scriptName
     } catch {
-        Write-ErrorLog -Message "Failed to audit group ${g}: $_" -ScriptName $scriptName
+        Write-Log -Level ERROR -Message "Failed to audit group ${g}: $_" -ScriptName $scriptName
     }
 }
 
