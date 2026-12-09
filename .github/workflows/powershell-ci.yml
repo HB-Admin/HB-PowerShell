@@ -49,7 +49,7 @@ jobs:
         shell: pwsh
         run: |
           Import-Module PSScriptAnalyzer -RequiredVersion 1.24.0 -ErrorAction Stop
-          $issues = @(Invoke-ScriptAnalyzer -Path . -Recurse -Severity Error, Warning)
+          $issues = @(Invoke-ScriptAnalyzer -Path . -Recurse -Settings .PSScriptAnalyzerSettings.psd1)
           $errors = @($issues | Where-Object Severity -eq 'Error')
           $warnings = @($issues | Where-Object Severity -eq 'Warning')
 
