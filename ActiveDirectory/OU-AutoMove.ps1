@@ -23,7 +23,7 @@ if(-not $rules.Count){throw 'Rules CSV contains no mapping rules.'}
 foreach($column in 'Attribute','Value','TargetOU'){
     if($column -notin $rules[0].PSObject.Properties.Name){throw "Rules CSV is missing required column '$column'."}
 }
-$allowedAttributes=@('department','office','title','description','company','city','state','postalCode','physicalDeliveryOfficeName') + @(1..15 | ForEach-Object {"extensionAttribute$_"})
+$allowedAttributes=@('department','title','description','company','city','state','postalCode','physicalDeliveryOfficeName') + @(1..15 | ForEach-Object {"extensionAttribute$_"})
 foreach($rule in $rules){
     $attribute=([string]$rule.Attribute).Trim()
     $target=([string]$rule.TargetOU).Trim()
@@ -34,7 +34,7 @@ foreach($rule in $rules){
     Get-ADOrganizationalUnit -Identity $target -ErrorAction Stop | Out-Null
 }
 $properties=@('DistinguishedName') + @($rules.Attribute | ForEach-Object {([string]$_).Trim()} | Select-Object -Unique)
-$objects=Get-ADObject -LDAPFilter $Filter -Properties $properties -ErrorAction Stop
+$objects=Get-ADUser -LDAPFilter $Filter -Properties $properties -ErrorAction Stop
 foreach($object in $objects){
     foreach($rule in $rules){
         $attribute=([string]$rule.Attribute).Trim()
