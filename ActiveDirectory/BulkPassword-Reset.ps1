@@ -53,7 +53,7 @@ foreach($entry in $entries){
         }else{$results.Add([pscustomobject]@{SamAccountName=$sam;Status='Success';Error=$null})}
     }catch{
         $results.Add([pscustomobject]@{SamAccountName=$sam;Status='Failed';Error=$_.Exception.Message})
-        Write-ErrorLog -Message "Failed to reset $sam: $($_.Exception.Message)" -ScriptName $scriptName
+        Write-ErrorLog -Message "Failed to reset $($sam): $($_.Exception.Message)" -ScriptName $scriptName
     }
 }
 if($OutputCsv){
