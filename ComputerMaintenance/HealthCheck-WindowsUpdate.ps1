@@ -19,7 +19,7 @@ $ReportFile=Join-Path $OutputFolder ("WindowsUpdate_Health_{0}.txt" -f (Get-Date
 function Write-HBLog{
     param([string]$Message)
     $line="{0} {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'),$Message
-    Write-Host $line
+    Write-Information -MessageData $line -InformationAction Continue
     if(-not $DryRun){Add-Content -LiteralPath $ReportFile -Value $line -ErrorAction Stop}
 }
 Write-HBLog "INFO: Starting Windows Update health check on $env:COMPUTERNAME"
