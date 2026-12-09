@@ -34,7 +34,7 @@ function Write-Log{
 }
 Write-Log "Starting deployment summary report. Provider=$SiteServer SiteCode=$SiteCode"
 try{
-    Get-CimInstance -Namespace $namespace -ClassName SMS_ProviderLocation -ComputerName $SiteServer -ErrorAction Stop|Out-Null
+    Get-CimInstance -Namespace 'root\SMS' -ClassName SMS_ProviderLocation -ComputerName $SiteServer -Filter "SiteCode='$SiteCode'" -ErrorAction Stop|Out-Null
     $deployments=@(Get-CimInstance -Namespace $namespace -ClassName SMS_DeploymentInfo -ComputerName $SiteServer -ErrorAction Stop)
     $summaries=@(Get-CimInstance -Namespace $namespace -ClassName SMS_DeploymentSummary -ComputerName $SiteServer -ErrorAction Stop)
     $summaryById=@{}
