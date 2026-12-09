@@ -35,7 +35,7 @@ try {
             IsSsprEnabled, MethodsRegistered, LastUpdatedDateTime
 
     $directory = Split-Path -Parent $OutputPath
-    if (-not (Test-Path $directory)) { New-Item -Path $directory -ItemType Directory -Force | Out-Null }
+    if ($directory -and -not (Test-Path -LiteralPath $directory -PathType Container)) { New-Item -Path $directory -ItemType Directory -Force -ErrorAction Stop | Out-Null }
     $records | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
     Write-HBLog -Message "Exported $(@($records).Count) records to $OutputPath." -Level INFO -ScriptName $scriptName
     Write-Output $records
