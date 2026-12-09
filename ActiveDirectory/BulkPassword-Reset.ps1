@@ -72,7 +72,7 @@ foreach ($e in $entries) {
         Write-Log -Message "Reset password for $sam" -Level INFO -ScriptName $scriptName
         $results += [PSCustomObject]@{ SamAccountName=$sam; Status="Success" }
     } catch {
-        Write-ErrorLog -Message "Failed to reset $sam: $_" -ScriptName $scriptName
+        Write-ErrorLog -Message "Failed to reset ${sam}: $_" -ScriptName $scriptName
         $results += [PSCustomObject]@{ SamAccountName=$sam; Status="Failed"; Error = $_.Exception.Message }
     }
 }
