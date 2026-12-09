@@ -32,16 +32,59 @@ if($OutputCsv){
     if($directory -and -not(Test-Path $directory)){New-Item -ItemType Directory -Path $directory -Force|Out-Null}
     $staleUsers|Select-Object SamAccountName,Name,DistinguishedName,WhenCreated,LastLogonDate|Export-Csv -Path $OutputCsv -NoTypeInformation -Force
 }
+$results=[System.Collections.Generic.List[object]]::new()
 foreach($user in $staleUsers){
+    $disableStatus='NotRequested'
+    $moveStatus='NotRequested'
+    $errors=[System.Collections.Generic.List[string]]::new()
     Write-Log -Message "Candidate $($user.SamAccountName); created=$($user.WhenCreated); lastLogon=$($user.LastLogonDate)" -Level INFO -ScriptName $scriptName
-    if($DryRun){Write-Log -Message "DryRun: would process $($user.SamAccountName)." -Level INFO -ScriptName $scriptName;continue}
-    if($Disable -and $PSCmdlet.ShouldProcess($user.SamAccountName,'Disable inactive AD account')){
-        try{Disable-ADAccount -Identity $user -ErrorAction Stop;Write-Log -Message "Disabled $($user.SamAccountName)." -Level INFO -ScriptName $scriptName}
-        catch{Write-ErrorLog -Message "Failed to disable $($user.SamAccountName): $_" -ScriptName $scriptName}
+    if($DryRun){
+        if($Disable){$disableStatus='DryRun'}
+        if($QuarantineOU){$moveStatus='DryRun'}
+    } else {
+        if($Disable){
+            if($PSCmdlet.ShouldProcess($user.SamAccountName,'Disable inactive AD account')){
+                try {
+                    Disable-ADAccount -Identity $user -ErrorAction Stop
+                    $disableStatus='Disabled'
+                    Write-Log -Message "Disabled $($user.SamAccountName)." -Level INFO -ScriptName $scriptName
+                } catch {
+                    $disableStatus='Failed'
+                    $errors.Add("Disable: $($_.Exception.Message)")
+                    Write-ErrorLog -Message "Failed to disable $($user.SamAccountName): $_" -ScriptName $scriptName
+                }
+            } else {$disableStatus='NotApproved'}
+        }
+        if($QuarantineOU){
+            if($PSCmdlet.ShouldProcess($user.DistinguishedName,"Move inactive account to $QuarantineOU")){
+                try {
+                    Move-ADObject -Identity $user.DistinguishedName -TargetPath $QuarantineOU -ErrorAction Stop
+                    $moveStatus='Moved'
+                    Write-Log -Message "Moved $($user.SamAccountName) to $QuarantineOU." -Level INFO -ScriptName $scriptName
+                } catch {
+                    $moveStatus='Failed'
+                    $errors.Add("Move: $($_.Exception.Message)")
+                    Write-ErrorLog -Message "Failed to move $($user.SamAccountName): $_" -ScriptName $scriptName
+                }
+            } else {$moveStatus='NotApproved'}
+        }
     }
-    if($QuarantineOU -and $PSCmdlet.ShouldProcess($user.DistinguishedName,"Move inactive account to $QuarantineOU")){
-        try{Move-ADObject -Identity $user.DistinguishedName -TargetPath $QuarantineOU -ErrorAction Stop;Write-Log -Message "Moved $($user.SamAccountName) to $QuarantineOU." -Level INFO -ScriptName $scriptName}
-        catch{Write-ErrorLog -Message "Failed to move $($user.SamAccountName): $_" -ScriptName $scriptName}
-    }
+    $results.Add([pscustomobject]@{
+        SamAccountName=$user.SamAccountName
+        DistinguishedName=$user.DistinguishedName
+        WhenCreated=$user.WhenCreated
+        LastLogonDate=$user.LastLogonDate
+        DisableStatus=$disableStatus
+        MoveStatus=$moveStatus
+        Error=($errors -join ' | ')
+    })
 }
+if($OutputCsv){
+    $directory=Split-Path -Parent $OutputCsv
+    if($directory -and -not(Test-Path -LiteralPath $directory -PathType Container)){
+        New-Item -ItemType Directory -Path $directory -Force -ErrorAction Stop|Out-Null
+    }
+    $results|Export-Csv -LiteralPath $OutputCsv -NoTypeInformation -Force -ErrorAction Stop
+}
+$results
 Write-Log -Message "Completed $scriptName." -Level INFO -ScriptName $scriptName
