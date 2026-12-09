@@ -19,12 +19,12 @@ if(-not (Test-Path -LiteralPath $OutputPath -PathType Container)){
     New-Item -Path $OutputPath -ItemType Directory -Force -ErrorAction Stop | Out-Null
 }
 $logFile=Join-Path $OutputPath ("HealthCheck-SiteServer_{0}.log" -f (Get-Date -Format 'yyyyMMdd_HHmmss'))
-function Write-HBLog {
+function Write-Log {
     param([Parameter(Mandatory)][string]$Message)
     Add-Content -LiteralPath $logFile -Value ("{0} | {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'),$Message) -ErrorAction Stop
 }
 $namespace="root\SMS\site_$SiteCode"
-Write-HBLog "Starting site-server health check. Provider=$SiteServer SiteCode=$SiteCode"
+Write-Log "Starting site-server health check. Provider=$SiteServer SiteCode=$SiteCode"
 $cimSession=$null
 try {
     $sessionOption=New-CimSessionOption -Protocol Dcom
@@ -100,11 +100,11 @@ try {
     }
     $csvFile=Join-Path $OutputPath ("SiteServerHealthReport_{0}_{1}.csv" -f $SiteCode,(Get-Date -Format 'yyyyMMdd_HHmmss'))
     $report | Export-Csv -LiteralPath $csvFile -NoTypeInformation -Encoding UTF8 -ErrorAction Stop
-    Write-HBLog "Completed site-server health check. DatabaseStatus=$databaseCheck Output=$csvFile"
+    Write-Log "Completed site-server health check. DatabaseStatus=$databaseCheck Output=$csvFile"
     $report
     Write-Output "Report: $csvFile"
 } catch {
-    Write-HBLog "ERROR: $($_.Exception.Message)"
+    Write-Log "ERROR: $($_.Exception.Message)"
     throw
 } finally {
     if($cimSession){Remove-CimSession -CimSession $cimSession -ErrorAction SilentlyContinue}
