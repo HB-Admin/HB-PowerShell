@@ -26,6 +26,6 @@ try{
     }
     Write-Log -Message "Completed $scriptName." -Level INFO -ScriptName $scriptName
 }catch{
-    if(Get-Command Write-ErrorLog -ErrorAction SilentlyContinue){Write-Log -Level ERROR -Message $_.Exception.Message -ScriptName $scriptName}
+    if(Get-Command Write-Log -ErrorAction SilentlyContinue){Write-Log -Level ERROR -Message $_.Exception.Message -ScriptName $scriptName}
     throw
 }
