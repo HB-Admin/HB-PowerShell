@@ -50,7 +50,7 @@ try {
     $directory = Split-Path -Parent $OutputPath
     if (-not (Test-Path $directory)) { New-Item -Path $directory -ItemType Directory -Force | Out-Null }
     @($rows) | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
-    Write-Log -Message "Audited $(@($groups).Count) groups; exported $(@($rows).Count) rows to $OutputPath." -ScriptName $scriptName
+    Write-HBLog -Message "Audited $(@($groups).Count) groups; exported $(@($rows).Count) rows to $OutputPath." -Level INFO -ScriptName $scriptName
     Write-Output $rows
 }
 catch {
