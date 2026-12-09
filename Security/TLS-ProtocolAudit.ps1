@@ -11,7 +11,7 @@
     .\TLS-ProtocolAudit.ps1 -OutputPath .\Reports\TLS-Audit.csv
 #>
 [CmdletBinding()]
-param([string]$OutputPath=(Join-Path $PSScriptRoot "..\Reports\TLS-Audit-$env:COMPUTERNAME-$(Get-Date -Format 'yyyyMMdd-HHmmss').csv'))
+param([string]$OutputPath=(Join-Path $PSScriptRoot "..\Reports\TLS-Audit-$env:COMPUTERNAME-$(Get-Date -Format 'yyyyMMdd-HHmmss').csv"))
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $protocols='TLS 1.0','TLS 1.1','TLS 1.2','TLS 1.3'
