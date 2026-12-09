@@ -1,50 +1,37 @@
 <#
 .SYNOPSIS
-    Generate a Windows Update report for the local machine.
-
+    Generate a Windows Update inventory report for the local machine.
 .DESCRIPTION
-    - Lists installed and pending updates.
-    - Logs report to C:\Reports.
-
-.EXAMPLE
-    .\Report-WindowsUpdate.ps1
-
-.NOTES
-    Author : HB-Admin
-    Run as Administrator.
+    Lists installed and pending updates using the Windows Update Agent COM API.
+    Requires Windows PowerShell on Windows and access to the Windows Update service.
 #>
-
-# Ensure output folder exists
-$OutputFolder = "C:\Reports"
-if (-not (Test-Path $OutputFolder)) { New-Item -Path $OutputFolder -ItemType Directory -Force | Out-Null }
-
-$ReportFile = Join-Path $OutputFolder ("WindowsUpdate_Report_" + (Get-Date -Format "yyyyMMdd_HHmmss") + ".txt")
-
-function Write-Log {
-    param([string]$Message)
-    $ts = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
-    $line = "$ts $Message"
-    Write-Host $line
-    Add-Content -Path $ReportFile -Value $line
+[CmdletBinding()]
+param([string]$OutputFolder='C:\Reports')
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
+if(-not(Test-Path -LiteralPath $OutputFolder -PathType Container)){
+    New-Item -Path $OutputFolder -ItemType Directory -Force -ErrorAction Stop|Out-Null
 }
-
-Write-Log "INFO: Starting Windows Update report on $(hostname)"
-
-try {
-    # Windows Update session
-    $updateSession = New-Object -ComObject Microsoft.Update.Session
-    $updateSearcher = $updateSession.CreateUpdateSearcher()
-    $searchResult = $updateSearcher.Search("IsInstalled=0 or IsInstalled=1")
-
+$ReportFile=Join-Path $OutputFolder ("WindowsUpdate_Report_{0}.txt" -f (Get-Date -Format 'yyyyMMdd_HHmmss'))
+function Write-Log{
+    param([string]$Message)
+    $line="{0} {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'),$Message
+    Write-Host $line
+    Add-Content -LiteralPath $ReportFile -Value $line -ErrorAction Stop
+}
+Write-Log "INFO: Starting Windows Update report on $env:COMPUTERNAME"
+try{
+    $updateSession=New-Object -ComObject Microsoft.Update.Session
+    $updateSearcher=$updateSession.CreateUpdateSearcher()
+    $searchResult=$updateSearcher.Search('IsInstalled=0 or IsInstalled=1')
     Write-Log "INFO: Total updates found: $($searchResult.Updates.Count)"
-
-    foreach ($update in $searchResult.Updates) {
-        $status = if ($update.IsInstalled) { "Installed" } else { "Pending" }
-        $kbid   = ($update.KBArticleIDs -join ", ")
+    foreach($update in $searchResult.Updates){
+        $status=if($update.IsInstalled){'Installed'}else{'Pending'}
+        $kbid=$update.KBArticleIDs -join ', '
         Write-Log "$status - $($update.Title) (KB: $kbid)"
     }
-
     Write-Log "INFO: Report saved to $ReportFile"
-} catch {
-    Write-Log "ERROR: Failed to generate report - $_"
+}catch{
+    Write-Log "ERROR: Failed to generate report - $($_.Exception.Message)"
+    throw
 }
