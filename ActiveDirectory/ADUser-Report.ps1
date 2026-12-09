@@ -55,7 +55,7 @@ try {
         $users = Get-ADUser -LDAPFilter $Filter -Properties $Attributes -ResultSetSize 0 -ErrorAction Stop
     }
 } catch {
-    Write-ErrorLog -Message "Failed to query AD users: $_" -ScriptName $scriptName
+    Write-Log -Level ERROR -Message "Failed to query AD users: $_" -ScriptName $scriptName
     throw
 }
 
