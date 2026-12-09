@@ -64,7 +64,7 @@ foreach($u in $users){
         $results.Add([pscustomobject]@{SamAccountName=$sam;Status=$(if($EnableAccounts){'CreatedAndEnabled'}else{'CreatedDisabled'});Details='All requested group memberships applied.'})
     }catch{
         $results.Add([pscustomobject]@{SamAccountName=$sam;Status='Failed';Details=$_.Exception.Message})
-        Write-ErrorLog -Message "Failed to provision $sam: $($_.Exception.Message)" -ScriptName $scriptName
+        Write-ErrorLog -Message "Failed to provision $($sam): $($_.Exception.Message)" -ScriptName $scriptName
     }
 }
 $results
