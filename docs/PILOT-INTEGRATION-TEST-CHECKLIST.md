@@ -72,12 +72,12 @@ Use one disposable Windows pilot device in a dedicated test group. Confirm the d
 | Script | Pilot test | Acceptance criteria |
 |---|---|---|
 | `Intune-AppDeploymentStatus.ps1` | Compare a test app assignment and deployment status with Intune admin center. | Assignment, device/user targeting, and status counts reconcile; pagination and API errors are visible. |
-| `Intune-BulkDeviceRename.ps1` | Preview a single test device rename, then execute only after verifying device ID and target name. | Only the intended device is renamed; invalid names and duplicate names are rejected; asynchronous operation status is tracked to completion. |
+| `Intune-BulkDeviceRename.ps1` | Preview a single test device rename, then execute only after verifying device ID and target name. | Only the intended device receives the rename request; invalid names and duplicate target names within the CSV are rejected; verify the final device name after its next Intune/device sync (the script reports request acceptance, not end-device completion). |
 | `Intune-CApolicyAudit.ps1` | Read-only export of test tenant Conditional Access policies. | Report accurately represents policy state, exclusions, grant/session controls, and disabled/report-only status; no policy is modified. |
 | `Intune-RemediationTemplate.ps1` | Run detection only on a test device and review its exit code/output. | Detection is idempotent and reports compliant/non-compliant correctly; no unintended change occurs. Build and test a separate remediation script before using remediation assignments. |
 
 - [ ] Confirm device identity, tenant, assignment group, and scope tags before writes.
-- [ ] Check Graph async operation completion and audit records.
+- [ ] Verify the resulting device name after device sync and inspect Intune audit records; the rename script does not poll an asynchronous operation.
 - [ ] Remove pilot assignments and restore original device name/configuration where appropriate.
 
 ## 6. Configuration Manager pilot
