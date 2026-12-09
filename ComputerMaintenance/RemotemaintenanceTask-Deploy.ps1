@@ -13,18 +13,18 @@ $basePath='C:\HB-Automation'
 $logPath=Join-Path $basePath 'Logs'
 New-Item -ItemType Directory -Path $logPath -Force -ErrorAction Stop|Out-Null
 $logFile=Join-Path $logPath ('Maintenance-{0}.log' -f (Get-Date -Format 'yyyy-MM-dd_HH-mm'))
-function Write-HBLog {
+function Write-Log {
     param([string]$Message)
     $line="$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') - $Message"
     Add-Content -LiteralPath $logFile -Value $line -ErrorAction Stop
     Write-Information -MessageData $line -InformationAction Continue
 }
-Write-HBLog '===== HB Server Maintenance Started ====='
+Write-Log '===== HB Server Maintenance Started ====='
 foreach($drive in (Get-PSDrive -PSProvider FileSystem|Where-Object{$_.Used -gt 0})){
     $total=$drive.Used+$drive.Free
     if($total -gt 0){
         $percent=[math]::Round(($drive.Used/$total)*100,2)
-        Write-HBLog ("Drive {0}: used {1} GB / {2} GB ({3}%)" -f $drive.Name,[math]::Round($drive.Used/1GB,2),[math]::Round($total/1GB,2),$percent)
+        Write-Log ("Drive {0}: used {1} GB / {2} GB ({3}%)" -f $drive.Name,[math]::Round($drive.Used/1GB,2),[math]::Round($total/1GB,2),$percent)
     }
 }
 $tempPaths=@($env:TEMP,'C:\Windows\Temp','C:\ProgramData\Microsoft\Windows\WER\ReportQueue')
@@ -62,7 +62,7 @@ if($ClearEventLogs){
         if($PSCmdlet.ShouldProcess($eventLog,'Clear Windows Event Log')){
             & wevtutil.exe cl $eventLog
             if($LASTEXITCODE -ne 0){throw "Failed to clear event log '$eventLog' (exit code $LASTEXITCODE)."}
-            Write-HBLog "Cleared event log: $eventLog"
+            Write-Log "Cleared event log: $eventLog"
         }
     }
 }
@@ -70,4 +70,4 @@ if($RebootWhenDone -and $PSCmdlet.ShouldProcess($env:COMPUTERNAME,'Schedule rebo
     & shutdown.exe /r /t 60 /c 'HB-Automation scheduled maintenance reboot'
     if($LASTEXITCODE -ne 0){throw "Failed to schedule reboot (exit code $LASTEXITCODE)."}
 }
-Write-HBLog '===== HB Server Maintenance Complete ====='
+Write-Log '===== HB Server Maintenance Complete ====='
