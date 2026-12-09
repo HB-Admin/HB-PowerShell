@@ -4,7 +4,8 @@
 .DESCRIPTION
     Uses replicated LastLogonDate and WhenCreated. Accounts that have never logged on
     are considered inactive only when the account itself is older than DaysInactive.
-    Supports -DryRun and standard -WhatIf. Review the report before applying changes.
+    Supports -DryRun and standard -WhatIf. Write operations require -SearchBase to scope
+    changes to an explicitly approved OU. Review the report before applying changes.
 #>
 [CmdletBinding(SupportsShouldProcess=$true,ConfirmImpact='High')]
 param(
