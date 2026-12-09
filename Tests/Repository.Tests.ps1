@@ -218,3 +218,13 @@ Describe 'Server uptime report behavior' {
         ($rows | Where-Object ComputerName -eq 'bad01').UptimeDays | Should -BeNullOrEmpty
     }
 }
+
+
+Describe 'Entra ID bulk provisioning logging contract' {
+    It 'uses the logging module exported command after successful user creation' {
+        $scriptPath = Join-Path $script:repositoryRoot 'EntraID/EntraID-BulkUserCreation.ps1'
+        $scriptContent = Get-Content -LiteralPath $scriptPath -Raw
+        $scriptContent | Should -Match 'Write-HBLog -Message "Created user'
+        $scriptContent | Should -Not -Match '\\bWrite-Log\\b'
+    }
+}
