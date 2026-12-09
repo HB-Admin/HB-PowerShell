@@ -41,7 +41,7 @@ param(
 )
 
 Import-Module ActiveDirectory -ErrorAction Stop
-$modulePath = Join-Path $PSScriptRoot '..\modules\Logging-Utility\Logging-Utility.psm1'
+$modulePath = Join-Path $PSScriptRoot '..\Modules\Logging-Utility\Logging-Utility.psm1'
 if (Test-Path $modulePath) { Import-Module $modulePath -Force }
 
 $scriptName = 'GroupMembership-Audit'
@@ -53,7 +53,11 @@ if (-not (Test-Path $OutputPath)) { New-Item -Path $OutputPath -ItemType Directo
 # If CSV provided, load groups
 if ($InputCsv) {
     try {
-        $csv = Import-Csv -Path $InputCsv
+        if (-not (Test-Path -LiteralPath $InputCsv -PathType Leaf)) { throw "Input CSV not found: $InputCsv" }
+        $csv = @(Import-Csv -LiteralPath $InputCsv -ErrorAction Stop)
+        if ($csv.Count -eq 0 -or 'GroupName' -notin $csv[0].PSObject.Properties.Name) {
+            throw "Input CSV must contain at least one row and a 'GroupName' column."
+        }
         $Group += $csv.GroupName
     } catch {
         Write-ErrorLog -Message "Failed to read CSV ${InputCsv}: $_" -ScriptName $scriptName
@@ -69,7 +73,7 @@ if (-not $Group -or $Group.Count -eq 0) {
 foreach ($g in $Group) {
     Write-Log -Message "Auditing group $g" -Level INFO -ScriptName $scriptName
     try {
-        $members = Get-ADGroupMember -Identity $g -Recursive:$Recurse -ErrorAction Stop
+        $members = @(Get-ADGroupMember -Identity $g -Recursive:$Recurse -ErrorAction Stop)
         $output = $members | ForEach-Object {
             [PSCustomObject]@{
                 Group         = $g
