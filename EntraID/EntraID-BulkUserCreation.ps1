@@ -42,7 +42,7 @@ try{
         }
         try{
             $created=New-MgUser -BodyParameter $body -ErrorAction Stop
-            Write-Log -Message "Created user $upn (Id=$($created.Id))." -ScriptName $scriptName
+            Write-HBLog -Message "Created user $upn (Id=$($created.Id))." -Level INFO -ScriptName $scriptName
         }catch{
             Write-Error "Failed to create ${upn}: $($_.Exception.Message)"
             if(Get-Command Write-ErrorLog -ErrorAction SilentlyContinue){Write-ErrorLog -Message "Failed to create ${upn}: $($_.Exception.Message)" -ScriptName $scriptName}
