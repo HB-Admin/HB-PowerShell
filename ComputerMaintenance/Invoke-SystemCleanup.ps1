@@ -31,7 +31,7 @@ if($Reboot -and -not $Aggressive){throw 'The -Reboot option requires -Aggressive
 $logFolder='C:\Scripts\Logs'
 New-Item -Path $logFolder -ItemType Directory -Force -ErrorAction Stop | Out-Null
 $logFile=Join-Path $logFolder ("SystemCleanup_{0}.log" -f (Get-Date -Format 'yyyyMMdd_HHmmss'))
-function Write-HBLog {
+function Write-Log {
     param([string]$Level,[string]$Message)
     $line="{0} [{1}] {2}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'),$Level,$Message
     Write-Information -MessageData $line -InformationAction Continue
@@ -41,13 +41,13 @@ function Remove-Safely {
     [CmdletBinding(SupportsShouldProcess=$true,ConfirmImpact='High')]
     param([Parameter(Mandatory)][string]$LiteralPath)
     if (-not (Test-Path -LiteralPath $LiteralPath)) { return }
-    if ($DryRun) { Write-HBLog 'INFO' "DryRun: would remove $LiteralPath"; return }
+    if ($DryRun) { Write-Log 'INFO' "DryRun: would remove $LiteralPath"; return }
     if ($PSCmdlet.ShouldProcess($LiteralPath,'Remove file or directory')) {
         Remove-Item -LiteralPath $LiteralPath -Recurse -Force -ErrorAction Stop
-        Write-HBLog 'INFO' "Removed $LiteralPath"
+        Write-Log 'INFO' "Removed $LiteralPath"
     }
 }
-Write-HBLog 'INFO' "Starting cleanup. Aggressive=$Aggressive DryRun=$DryRun"
+Write-Log 'INFO' "Starting cleanup. Aggressive=$Aggressive DryRun=$DryRun"
 $paths=@($env:TEMP,'C:\Windows\Temp','C:\Windows\SoftwareDistribution\Download',
     'C:\ProgramData\Microsoft\Windows\WER\ReportQueue','C:\ProgramData\Microsoft\Windows\WER\ReportArchive',
     'C:\ProgramData\Microsoft\Windows\DeliveryOptimization\Cache')
@@ -78,17 +78,17 @@ if($RemoveInactiveProfiles){
     }
     foreach($userProfile in $userProfiles){
         $path=$userProfile.LocalPath
-        if($DryRun){Write-HBLog 'INFO' "DryRun: would remove inactive profile $path (last use $($userProfile.LastUseTime))"}
+        if($DryRun){Write-Log 'INFO' "DryRun: would remove inactive profile $path (last use $($userProfile.LastUseTime))"}
         elseif($PSCmdlet.ShouldProcess($path,"Delete inactive Windows user profile last used $($userProfile.LastUseTime)")){
             Remove-CimInstance -InputObject $userProfile -ErrorAction Stop
-            Write-HBLog 'INFO' "Removed inactive profile $path"
+            Write-Log 'INFO' "Removed inactive profile $path"
         }
     }
 }
 if($Reboot){
-    if($DryRun){Write-HBLog 'INFO' 'DryRun: would reboot.'}
+    if($DryRun){Write-Log 'INFO' 'DryRun: would reboot.'}
     elseif($PSCmdlet.ShouldProcess($env:COMPUTERNAME,'Restart computer in 60 seconds')){
         shutdown.exe /r /t 60 /c 'System cleanup requested reboot by HB-Admin'
     }
 }
-Write-HBLog 'INFO' "Cleanup complete. Log: $logFile"
+Write-Log 'INFO' "Cleanup complete. Log: $logFile"
