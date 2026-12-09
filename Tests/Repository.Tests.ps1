@@ -41,7 +41,7 @@ Describe 'PowerShell repository integrity' {
         }
 
         foreach ($failure in $parseFailures) {
-            Write-Host "PARSER ERROR: $failure"
+            Write-Information -MessageData "PARSER ERROR: $failure" -InformationAction Continue
         }
 
         $parseFailures | Should -BeNullOrEmpty
