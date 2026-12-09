@@ -47,12 +47,12 @@ if (-not (Test-Path $OutputPath)) { New-Item -Path $OutputPath -ItemType Directo
 
 $LogFile = Join-Path $LogPath "HealthCheck-Client_$(Get-Date -Format 'yyyyMMdd_HHmmss').log"
 
-function Write-HBLog {
+function Write-Log {
     param([string]$Message)
     Add-Content -Path $LogFile -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')`t$Message"
 }
 
-Write-HBLog "===== Starting HealthCheck-Client.ps1 ====="
+Write-Log "===== Starting HealthCheck-Client.ps1 ====="
 
 # ================================
 #   CHECK CCM CLIENT INSTALLATION
@@ -62,12 +62,12 @@ $ClientPath = "C:\Windows\CCM"
 $ClientService = Get-Service -Name ccmexec -ErrorAction SilentlyContinue
 
 if (-not (Test-Path $ClientPath)) {
-    Write-HBLog "CCM client not installed on this machine."
+    Write-Log "CCM client not installed on this machine."
     throw "SCCM/ConfigMgr client not found at $ClientPath"
 }
 
 if (-not $ClientService) {
-    Write-HBLog "CCM service not found or not installed."
+    Write-Log "CCM service not found or not installed."
     throw "SCCM client service (ccmexec) not found."
 }
 
@@ -75,7 +75,7 @@ if (-not $ClientService) {
 #   COLLECT CLIENT HEALTH DATA
 # ================================
 
-Write-HBLog "Collecting SCCM client health information…"
+Write-Log "Collecting SCCM client health information…"
 
 try {
     # Client version
@@ -109,10 +109,10 @@ try {
         RemediationReady    = $RemediationReady
     }
 
-    Write-HBLog "Client health data collected successfully."
+    Write-Log "Client health data collected successfully."
 }
 catch {
-    Write-HBLog "ERROR collecting client health data: $_"
+    Write-Log "ERROR collecting client health data: $_"
     throw "Failed to collect SCCM client health information."
 }
 
@@ -124,13 +124,13 @@ $CsvFile = Join-Path $OutputPath "ClientHealthReport_$(Get-Date -Format 'yyyyMMd
 
 try {
     $Report | Export-Csv -Path $CsvFile -NoTypeInformation -Force
-    Write-HBLog "CSV report saved to $CsvFile"
+    Write-Log "CSV report saved to $CsvFile"
 }
 catch {
-    Write-HBLog "ERROR writing CSV: $_"
+    Write-Log "ERROR writing CSV: $_"
     throw "Failed to write CSV report."
 }
 
-Write-HBLog "===== HealthCheck-Client.ps1 completed successfully ====="
+Write-Log "===== HealthCheck-Client.ps1 completed successfully ====="
 Write-Output "Client Health Report generated successfully:"
 Write-Output $CsvFile
