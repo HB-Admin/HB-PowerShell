@@ -27,11 +27,6 @@ $staleUsers=@(Get-ADUser -Filter {Enabled -eq $true} -Properties LastLogonDate,W
     if($_.LastLogonDate){$_.LastLogonDate -lt $cutoff}else{$_.WhenCreated -lt $cutoff}
 })
 Write-Log -Message "Found $($staleUsers.Count) potentially inactive accounts." -Level INFO -ScriptName $scriptName
-if($OutputCsv){
-    $directory=Split-Path -Parent $OutputCsv
-    if($directory -and -not(Test-Path $directory)){New-Item -ItemType Directory -Path $directory -Force|Out-Null}
-    $staleUsers|Select-Object SamAccountName,Name,DistinguishedName,WhenCreated,LastLogonDate|Export-Csv -Path $OutputCsv -NoTypeInformation -Force
-}
 $results=[System.Collections.Generic.List[object]]::new()
 foreach($user in $staleUsers){
     $disableStatus='NotRequested'
