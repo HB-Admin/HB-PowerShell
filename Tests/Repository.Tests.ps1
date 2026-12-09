@@ -225,7 +225,7 @@ Describe 'Entra ID bulk provisioning logging contract' {
         $scriptPath = Join-Path $script:repositoryRoot 'EntraID/EntraID-BulkUserCreation.ps1'
         $scriptContent = Get-Content -LiteralPath $scriptPath -Raw
         $scriptContent | Should -Match 'Write-Log -Message "Created user'
-        $scriptContent | Should -Not -Match '\\bWrite-HBLog\\b|\\bWrite-ErrorLog\\b'
+        $scriptContent | Should -Not -Match '\bWrite-HBLog\b|\bWrite-ErrorLog\b'
     }
 }
 
