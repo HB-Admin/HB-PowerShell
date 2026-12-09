@@ -1,42 +1,53 @@
 <#
 .SYNOPSIS
-    Move AD objects to OUs based on attribute rules.
+    Move AD user objects to OUs based on explicit attribute rules.
 .DESCRIPTION
-    Rules CSV columns: Attribute,Value,TargetOU. Use -TestOnly or -WhatIf to preview.
+    Rules CSV columns: Attribute,Value,TargetOU. The first matching rule wins.
+    Use -TestOnly or -WhatIf to preview. No example domain or target OU is assumed.
     Requires the ActiveDirectory module and appropriate move permissions.
 #>
 [CmdletBinding(SupportsShouldProcess=$true,ConfirmImpact='High')]
 param(
-    [string]$RulesCsv,
+    [Parameter(Mandatory)][ValidateScript({Test-Path -LiteralPath $_ -PathType Leaf})][string]$RulesCsv,
     [switch]$TestOnly,
-    [ValidateNotNullOrEmpty()][string]$Filter='(objectClass=user)'
+    [ValidateNotNullOrEmpty()][string]$Filter='(objectCategory=person)(objectClass=user)'
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ActiveDirectory -ErrorAction Stop
 $modulePath=Join-Path $PSScriptRoot '..\Modules\Logging-Utility\Logging-Utility.psm1'
-if(Test-Path $modulePath){Import-Module $modulePath -Force}
+if(Test-Path $modulePath){Import-Module $modulePath -Force -ErrorAction Stop}
 $scriptName='OU-AutoMove'
-$rules=if($RulesCsv){@(Import-Csv -Path $RulesCsv -ErrorAction Stop)}else{@(
-    [pscustomobject]@{Attribute='Department';Value='HR';TargetOU='OU=HR,DC=contoso,DC=com'},
-    [pscustomobject]@{Attribute='Office';Value='Vancouver';TargetOU='OU=Vancouver,DC=contoso,DC=com'}
-)}
-if(-not $rules.Count){throw 'No OU mapping rules were supplied.'}
+$rules=@(Import-Csv -LiteralPath $RulesCsv -ErrorAction Stop)
+if(-not $rules.Count){throw 'Rules CSV contains no mapping rules.'}
 foreach($column in 'Attribute','Value','TargetOU'){
     if($column -notin $rules[0].PSObject.Properties.Name){throw "Rules CSV is missing required column '$column'."}
 }
-$objects=Get-ADObject -LDAPFilter $Filter -Properties * -ErrorAction Stop
+$allowedAttributes=@('department','office','title','description','company','city','state','postalCode','physicalDeliveryOfficeName') + @(1..15 | ForEach-Object {"extensionAttribute$_"})
+foreach($rule in $rules){
+    $attribute=([string]$rule.Attribute).Trim()
+    $target=([string]$rule.TargetOU).Trim()
+    if([string]::IsNullOrWhiteSpace($attribute) -or [string]::IsNullOrWhiteSpace([string]$rule.Value) -or [string]::IsNullOrWhiteSpace($target)){
+        throw 'Every mapping row must contain a non-empty Attribute, Value, and TargetOU.'
+    }
+    if($attribute -notin $allowedAttributes){throw "Attribute '$attribute' is not in the supported allow-list."}
+    Get-ADOrganizationalUnit -Identity $target -ErrorAction Stop | Out-Null
+}
+$properties=@('DistinguishedName') + @($rules.Attribute | ForEach-Object {([string]$_).Trim()} | Select-Object -Unique)
+$objects=Get-ADObject -LDAPFilter $Filter -Properties $properties -ErrorAction Stop
 foreach($object in $objects){
     foreach($rule in $rules){
-        if([string]::IsNullOrWhiteSpace([string]$rule.Attribute) -or [string]::IsNullOrWhiteSpace([string]$rule.TargetOU)){continue}
-        $value=$object.($rule.Attribute)
-        if($null -ne $value -and $value -eq $rule.Value){
-            $action="Move object to $($rule.TargetOU) because $($rule.Attribute) equals '$($rule.Value)'"
-            if($TestOnly){Write-Log -Message "TestOnly: $action; object=$($object.DistinguishedName)" -Level INFO -ScriptName $scriptName;continue}
-            if($PSCmdlet.ShouldProcess($object.DistinguishedName,$action)){
-                try{Move-ADObject -Identity $object.DistinguishedName -TargetPath $rule.TargetOU -ErrorAction Stop;Write-Log -Message "Moved $($object.DistinguishedName) to $($rule.TargetOU)." -Level INFO -ScriptName $scriptName}
-                catch{Write-ErrorLog -Message "Failed to move $($object.DistinguishedName): $_" -ScriptName $scriptName}
+        $attribute=([string]$rule.Attribute).Trim()
+        $value=$object.$attribute
+        if($null -ne $value -and [string]$value -eq [string]$rule.Value){
+            $target=([string]$rule.TargetOU).Trim()
+            $action="Move object to $target because $attribute equals '$($rule.Value)'"
+            if($TestOnly){Write-Log -Message "TestOnly: $action; object=$($object.DistinguishedName)" -Level INFO -ScriptName $scriptName}
+            elseif($PSCmdlet.ShouldProcess($object.DistinguishedName,$action)){
+                Move-ADObject -Identity $object.DistinguishedName -TargetPath $target -ErrorAction Stop
+                Write-Log -Message "Moved $($object.DistinguishedName) to $target." -Level INFO -ScriptName $scriptName
             }
+            break
         }
     }
 }
