@@ -21,18 +21,18 @@ $modulePath=Join-Path $PSScriptRoot '..\Modules\Logging-Utility\Logging-Utility.
 if(Test-Path $modulePath){Import-Module $modulePath -Force}
 $scriptName='InactiveAccount-Cleanup'
 $cutoff=(Get-Date).AddDays(-$DaysInactive)
-Write-HBLog -Message "Starting $scriptName; cutoff=$cutoff DryRun=$DryRun" -Level INFO -ScriptName $scriptName
+Write-Log -Message "Starting $scriptName; cutoff=$cutoff DryRun=$DryRun" -Level INFO -ScriptName $scriptName
 if($QuarantineOU){Get-ADOrganizationalUnit -Identity $QuarantineOU -ErrorAction Stop|Out-Null}
 $staleUsers=@(Get-ADUser -Filter {Enabled -eq $true} -Properties LastLogonDate,WhenCreated,LastLogonTimestamp | Where-Object {
     if($_.LastLogonDate){$_.LastLogonDate -lt $cutoff}else{$_.WhenCreated -lt $cutoff}
 })
-Write-HBLog -Message "Found $($staleUsers.Count) potentially inactive accounts." -Level INFO -ScriptName $scriptName
+Write-Log -Message "Found $($staleUsers.Count) potentially inactive accounts." -Level INFO -ScriptName $scriptName
 $results=[System.Collections.Generic.List[object]]::new()
 foreach($user in $staleUsers){
     $disableStatus='NotRequested'
     $moveStatus='NotRequested'
     $errors=[System.Collections.Generic.List[string]]::new()
-    Write-HBLog -Message "Candidate $($user.SamAccountName); created=$($user.WhenCreated); lastLogon=$($user.LastLogonDate)" -Level INFO -ScriptName $scriptName
+    Write-Log -Message "Candidate $($user.SamAccountName); created=$($user.WhenCreated); lastLogon=$($user.LastLogonDate)" -Level INFO -ScriptName $scriptName
     if($DryRun){
         if($Disable){$disableStatus='DryRun'}
         if($QuarantineOU){$moveStatus='DryRun'}
@@ -42,7 +42,7 @@ foreach($user in $staleUsers){
                 try {
                     Disable-ADAccount -Identity $user -ErrorAction Stop
                     $disableStatus='Disabled'
-                    Write-HBLog -Message "Disabled $($user.SamAccountName)." -Level INFO -ScriptName $scriptName
+                    Write-Log -Message "Disabled $($user.SamAccountName)." -Level INFO -ScriptName $scriptName
                 } catch {
                     $disableStatus='Failed'
                     $errors.Add("Disable: $($_.Exception.Message)")
@@ -55,7 +55,7 @@ foreach($user in $staleUsers){
                 try {
                     Move-ADObject -Identity $user.DistinguishedName -TargetPath $QuarantineOU -ErrorAction Stop
                     $moveStatus='Moved'
-                    Write-HBLog -Message "Moved $($user.SamAccountName) to $QuarantineOU." -Level INFO -ScriptName $scriptName
+                    Write-Log -Message "Moved $($user.SamAccountName) to $QuarantineOU." -Level INFO -ScriptName $scriptName
                 } catch {
                     $moveStatus='Failed'
                     $errors.Add("Move: $($_.Exception.Message)")
@@ -82,4 +82,4 @@ if($OutputCsv){
     $results|Export-Csv -LiteralPath $OutputCsv -NoTypeInformation -Force -ErrorAction Stop
 }
 $results
-Write-HBLog -Message "Completed $scriptName." -Level INFO -ScriptName $scriptName
+Write-Log -Message "Completed $scriptName." -Level INFO -ScriptName $scriptName
