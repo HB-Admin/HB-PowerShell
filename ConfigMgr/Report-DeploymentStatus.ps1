@@ -28,11 +28,11 @@ foreach($folder in @($OutputPath,$logPath)){
     }
 }
 $logFile=Join-Path $logPath ("Report-DeploymentStatus_{0}.log" -f (Get-Date -Format 'yyyyMMdd_HHmmss'))
-function Write-Log{
+function Write-HBLog{
     param([string]$Message)
     Add-Content -LiteralPath $logFile -Value ("{0} | {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'),$Message) -ErrorAction Stop
 }
-Write-Log "Starting deployment summary report. Provider=$SiteServer SiteCode=$SiteCode"
+Write-HBLog "Starting deployment summary report. Provider=$SiteServer SiteCode=$SiteCode"
 try{
     Get-CimInstance -Namespace $namespace -ClassName SMS_ProviderLocation -ComputerName $SiteServer -ErrorAction Stop|Out-Null
     $deployments=@(Get-CimInstance -Namespace $namespace -ClassName SMS_DeploymentInfo -ComputerName $SiteServer -ErrorAction Stop)
@@ -78,10 +78,10 @@ try{
     }
     $csvFile=Join-Path $OutputPath ("DeploymentStatusReport_{0}_{1}.csv" -f $SiteCode,(Get-Date -Format 'yyyyMMdd_HHmmss'))
     $report|Export-Csv -LiteralPath $csvFile -NoTypeInformation -Encoding UTF8 -ErrorAction Stop
-    Write-Log "Report generated. DeploymentCount=$($deployments.Count) Output=$csvFile"
+    Write-HBLog "Report generated. DeploymentCount=$($deployments.Count) Output=$csvFile"
     Write-Output $csvFile
     $report
 }catch{
-    Write-Log "ERROR: $($_.Exception.Message)"
+    Write-HBLog "ERROR: $($_.Exception.Message)"
     throw
 }
