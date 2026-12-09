@@ -56,7 +56,7 @@ if ($InputCsv) {
         $csv = Import-Csv -Path $InputCsv
         $Group += $csv.GroupName
     } catch {
-        Write-ErrorLog -Message "Failed to read CSV $InputCsv: $_" -ScriptName $scriptName
+        Write-ErrorLog -Message "Failed to read CSV ${InputCsv}: $_" -ScriptName $scriptName
         throw
     }
 }
@@ -84,7 +84,7 @@ foreach ($g in $Group) {
         $output | Export-Csv -Path $csvPath -NoTypeInformation -Force
         Write-Log -Message "Exported members for $g to $csvPath" -Level INFO -ScriptName $scriptName
     } catch {
-        Write-ErrorLog -Message "Failed to audit group $g: $_" -ScriptName $scriptName
+        Write-ErrorLog -Message "Failed to audit group ${g}: $_" -ScriptName $scriptName
     }
 }
 
