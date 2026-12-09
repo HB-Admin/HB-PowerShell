@@ -90,7 +90,8 @@ Describe 'Production safety regression checks' {
     }
 
     It 'does not enable newly created users after any requested group assignment fails' {
-        $userCreation | Should -Match '(?s)if\(\$groupErrors\.Count\).*?continue.*?if\(\$EnableAccounts\)\{Enable-ADAccount'
+        $userCreation | Should -Match '(?s)if\(\$groupErrors\.Count\).*?continue.*?if\(\$EnableAccounts\)'
+        $userCreation | Should -Match 'CreatedDisabled_EnableFailed'
         $userCreation | Should -Match 'Get-ADGroup -Identity'
         $userCreation | Should -Match 'SupportsShouldProcess'
     }
@@ -116,6 +117,7 @@ Describe 'Configuration Manager WMI contract checks' {
     BeforeAll {
         $boundaryReport = Get-Content -LiteralPath (Join-Path $repositoryRoot 'ConfigMgr/Report-BoundaryGroup.ps1') -Raw
         $deploymentReport = Get-Content -LiteralPath (Join-Path $repositoryRoot 'ConfigMgr/Report-DeploymentStatus.ps1') -Raw
+        $siteServerHealth = Get-Content -LiteralPath (Join-Path $repositoryRoot 'ConfigMgr/HealthCheck-SiteServer.ps1') -Raw
     }
 
     It 'uses the documented plural boundary-group site-systems class and membership class' {
@@ -136,5 +138,48 @@ Describe 'Configuration Manager WMI contract checks' {
         $deploymentReport | Should -Match 'NumberSuccess'
         $deploymentReport | Should -Match 'NumberErrors'
         $deploymentReport | Should -Not -Match 'PackageType|PackageName|LastEnforcementMessageTime'
+    }
+}
+
+
+Describe 'Configuration Manager site-server health contracts' {
+    BeforeAll {
+        $siteServerHealth = Get-Content -LiteralPath (Join-Path $repositoryRoot 'ConfigMgr/HealthCheck-SiteServer.ps1') -Raw
+    }
+
+    It 'reads site definitions and site-system roles from their documented classes' {
+        $siteServerHealth | Should -Match 'SMS_SCI_SiteDefinition'
+        $siteServerHealth | Should -Match 'SMS_SCI_SysResUse'
+        $siteServerHealth | Should -Not -Match '\$role\.RoleName|\$role\.RoleState'
+    }
+
+    It 'queries host metrics on the requested site server and converts free memory from KB to GB' {
+        $siteServerHealth | Should -Match 'Get-CimInstance -ComputerName \$SiteServer'
+        $siteServerHealth | Should -Match 'FreePhysicalMemory / 1MB'
+    }
+}
+
+Describe 'Server uptime report behavior' {
+    It 'keeps failed hosts in the exported report while preserving successful host data' {
+        $scriptPath = Join-Path $repositoryRoot 'Automation/Report-ServerUptime.ps1'
+        $inputFile = Join-Path $TestDrive 'computers.txt'
+        $outputFile = Join-Path $TestDrive 'uptime.csv'
+        @('good01', 'bad01') | Set-Content -LiteralPath $inputFile
+
+        Mock Get-CimInstance {
+            if ($ComputerName -eq 'bad01') {
+                throw 'Simulated CIM connection failure.'
+            }
+            [pscustomobject]@{ LastBootUpTime = (Get-Date).AddDays(-2) }
+        }
+
+        & $scriptPath -ComputerList $inputFile -OutputCsv $outputFile | Out-Null
+
+        $rows = @(Import-Csv -LiteralPath $outputFile)
+        $rows.Count | Should -Be 2
+        ($rows | Where-Object ComputerName -eq 'good01').Error | Should -BeNullOrEmpty
+        [double]($rows | Where-Object ComputerName -eq 'good01').UptimeDays | Should -BeGreaterThan 1
+        ($rows | Where-Object ComputerName -eq 'bad01').Error | Should -Match 'Simulated CIM connection failure'
+        ($rows | Where-Object ComputerName -eq 'bad01').UptimeDays | Should -BeNullOrEmpty
     }
 }
