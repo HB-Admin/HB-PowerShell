@@ -28,7 +28,7 @@ foreach($path in $tempPaths){
     }
 }
 $updateCache='C:\Windows\SoftwareDistribution\Download'
-if(Test-Path -LiteralPath $updateCache -PathType Container -and $PSCmdlet.ShouldProcess($updateCache,'Clear Windows Update download cache')){
+if((Test-Path -LiteralPath $updateCache -PathType Container) -and $PSCmdlet.ShouldProcess($updateCache,'Clear Windows Update download cache')){
     $stopped=@()
     foreach($service in 'wuauserv','bits'){
         $svc=Get-Service -Name $service -ErrorAction SilentlyContinue
