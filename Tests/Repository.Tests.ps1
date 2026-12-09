@@ -224,14 +224,14 @@ Describe 'Entra ID bulk provisioning logging contract' {
     It 'uses the logging module exported command after successful user creation' {
         $scriptPath = Join-Path $script:repositoryRoot 'EntraID/EntraID-BulkUserCreation.ps1'
         $scriptContent = Get-Content -LiteralPath $scriptPath -Raw
-        $scriptContent | Should -Match 'Write-HBLog -Message "Created user'
-        $scriptContent | Should -Not -Match '\\bWrite-Log\\b'
+        $scriptContent | Should -Match 'Write-Log -Message "Created user'
+        $scriptContent | Should -Not -Match '\\bWrite-HBLog\\b|\\bWrite-ErrorLog\\b'
     }
 }
 
 
 Describe 'Repository logging command contract' {
-    It 'does not call the unexported Write-Log command' {
+    It 'uses the exported Write-Log command and never calls legacy logger names' {
         $unresolvedLoggerCalls = foreach ($file in $script:powerShellFiles) {
             $tokens = $null
             $parseErrors = $null
@@ -241,7 +241,7 @@ Describe 'Repository logging command contract' {
             $ast.FindAll({
                 param($node)
                 $node -is [System.Management.Automation.Language.CommandAst] -and
-                    $node.GetCommandName() -eq 'Write-Log'
+                    $node.GetCommandName() -in @('Write-HBLog','Write-ErrorLog')
             }, $true) | ForEach-Object { "$($file.FullName):$($_.Extent.StartLineNumber)" }
         }
         $unresolvedLoggerCalls | Should -BeNullOrEmpty
