@@ -25,6 +25,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $source=(Resolve-Path $ScriptPath).Path
+$scheduledTime=[datetime]::ParseExact($At,'HH:mm',$null)
 $results=foreach($computer in $ComputerName){
     if(-not $PSCmdlet.ShouldProcess($computer,"Copy script and register scheduled task '$TaskName'")){continue}
     $session=$null
@@ -37,7 +38,7 @@ $results=foreach($computer in $ComputerName){
         Invoke-Command -Session $session -ScriptBlock {
             $quotedScript='"'+$using:remoteScript+'"'
             $action=New-ScheduledTaskAction -Execute 'PowerShell.exe' -Argument ('-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File '+$quotedScript)
-            $trigger=New-ScheduledTaskTrigger -Daily -At ([datetime]::ParseExact($using:At,'HH:mm',$null))
+            $trigger=New-ScheduledTaskTrigger -Daily -At $using:scheduledTime
             $principal=New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
             Register-ScheduledTask -TaskName $using:TaskName -Action $action -Trigger $trigger -Principal $principal -Force -ErrorAction Stop|Out-Null
         }
