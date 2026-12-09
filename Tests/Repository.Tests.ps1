@@ -154,7 +154,8 @@ Describe 'Configuration Manager site-server health contracts' {
     }
 
     It 'queries host metrics on the requested site server and converts free memory from KB to GB' {
-        $siteServerHealth | Should -Match 'Get-CimInstance -ComputerName \$SiteServer'
+        $siteServerHealth | Should -Match 'New-CimSessionOption -Protocol Dcom'
+        $siteServerHealth | Should -Match 'Get-CimInstance -CimSession \$cimSession'
         $siteServerHealth | Should -Match 'FreePhysicalMemory / 1MB'
     }
 }
