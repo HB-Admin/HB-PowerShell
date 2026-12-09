@@ -17,7 +17,7 @@ function Write-HBLog {
     param([string]$Message)
     $line="$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') - $Message"
     Add-Content -LiteralPath $logFile -Value $line -ErrorAction Stop
-    Write-Host $line
+    Write-Information -MessageData $line -InformationAction Continue
 }
 Write-HBLog '===== HB Server Maintenance Started ====='
 foreach($drive in (Get-PSDrive -PSProvider FileSystem|Where-Object{$_.Used -gt 0})){
