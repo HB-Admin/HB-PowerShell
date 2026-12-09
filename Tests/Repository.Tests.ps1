@@ -95,3 +95,18 @@ Describe 'Production safety regression checks' {
         $userCreation | Should -Match 'SupportsShouldProcess'
     }
 }
+
+
+Describe 'Destructive operation safety' {
+    It 'requires ShouldProcess on scripts that contain destructive system or identity operations' {
+        $destructivePatterns = '(?i)\b(Remove-Item|Remove-CimInstance|Disable-ADAccount|Set-ADAccountPassword|New-ADUser|New-MgUser|Restart-Computer|Disable-NetAdapter|Stop-Service|Move-ADObject|Register-ScheduledTask|Unregister-ScheduledTask|wevtutil\.exe)\b'
+        $unsafeFiles = @(
+            $powerShellFiles | Where-Object {
+                $source = Get-Content -LiteralPath $_.FullName -Raw
+                $source -match $destructivePatterns -and
+                $source -notmatch 'SupportsShouldProcess'
+            } | ForEach-Object FullName
+        )
+        $unsafeFiles | Should -BeNullOrEmpty
+    }
+}
