@@ -10,7 +10,7 @@
     .\BitLocker-ComplianceCheck.ps1 -OutputPath .\Reports\BitLocker.csv
 #>
 [CmdletBinding()]
-param([string]$OutputPath = (Join-Path $PSScriptRoot "..\Reports\BitLocker-$env:COMPUTERNAME-$(Get-Date -Format 'yyyyMMdd-HHmmss').csv'))
+param([string]$OutputPath = (Join-Path $PSScriptRoot "..\Reports\BitLocker-$env:COMPUTERNAME-$(Get-Date -Format 'yyyyMMdd-HHmmss').csv"))
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
