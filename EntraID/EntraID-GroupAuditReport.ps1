@@ -48,7 +48,7 @@ try {
         }
     }
     $directory = Split-Path -Parent $OutputPath
-    if (-not (Test-Path $directory)) { New-Item -Path $directory -ItemType Directory -Force | Out-Null }
+    if ($directory -and -not (Test-Path -LiteralPath $directory -PathType Container)) { New-Item -Path $directory -ItemType Directory -Force -ErrorAction Stop | Out-Null }
     @($rows) | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
     Write-HBLog -Message "Audited $(@($groups).Count) groups; exported $(@($rows).Count) rows to $OutputPath." -Level INFO -ScriptName $scriptName
     Write-Output $rows
