@@ -79,6 +79,8 @@ Describe 'Production safety regression checks' {
         $ouMove | Should -Match '\[Parameter\(Mandatory\)\].*\[string\]\$RulesCsv'
         $ouMove | Should -Not -Match 'contoso\.com'
         $ouMove | Should -Match 'Get-ADOrganizationalUnit'
+        $ouMove | Should -Match 'Get-ADUser -LDAPFilter'
+        $ouMove | Should -Not -Match 'Get-ADObject -LDAPFilter'
         $ouMove | Should -Match '\$PSCmdlet\.ShouldProcess'
     }
 
