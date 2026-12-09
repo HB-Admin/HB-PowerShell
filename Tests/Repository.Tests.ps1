@@ -188,6 +188,38 @@ Describe 'Configuration Manager site-server health contracts' {
     }
 }
 
+
+Describe 'Configuration Manager provider namespace contracts' {
+    It 'queries SMS_ProviderLocation from the root SMS namespace' {
+        foreach ($relativePath in @(
+            'ConfigMgr/HealthCheck-SiteServer.ps1',
+            'ConfigMgr/Report-BoundaryGroup.ps1',
+            'ConfigMgr/Report-DeploymentStatus.ps1'
+        )) {
+            $content = Get-Content -LiteralPath (Join-Path $script:repositoryRoot $relativePath) -Raw
+            $content | Should -Match "-Namespace 'root\\\\SMS'[^\\r\\n]*-ClassName SMS_ProviderLocation"
+            $content | Should -Not -Match '-Namespace \\$namespace[^\\r\\n]*-ClassName SMS_ProviderLocation'
+        }
+    }
+}
+
+Describe 'Patch compliance registry resilience' {
+    It 'handles a missing PendingFileRenameOperations registry value safely' {
+        $scriptPath = Join-Path $script:repositoryRoot 'Automation/Report-PatchCompliance.ps1'
+        $content = Get-Content -LiteralPath $scriptPath -Raw
+        $content | Should -Match "sessionManager -and \\$sessionManager\\.PSObject\\.Properties\\['PendingFileRenameOperations'\\]"
+    }
+}
+
+Describe 'Template logging contract' {
+    It 'checks for Write-Log before attempting error logging' {
+        $scriptPath = Join-Path $script:repositoryRoot 'Templates/Script-Template.ps1'
+        $content = Get-Content -LiteralPath $scriptPath -Raw
+        $content | Should -Match 'Get-Command Write-Log'
+        $content | Should -Not -Match 'Get-Command Write-ErrorLog'
+    }
+}
+
 Describe 'Server uptime report behavior' {
     It 'keeps failed hosts in the exported report while preserving successful host data' {
         $scriptPath = Join-Path $script:repositoryRoot 'Automation/Report-ServerUptime.ps1'
