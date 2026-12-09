@@ -42,13 +42,13 @@ foreach($object in $objects){
         if($null -ne $value -and [string]$value -eq [string]$rule.Value){
             $target=([string]$rule.TargetOU).Trim()
             $action="Move object to $target because $attribute equals '$($rule.Value)'"
-            if($TestOnly){Write-Log -Message "TestOnly: $action; object=$($object.DistinguishedName)" -Level INFO -ScriptName $scriptName}
+            if($TestOnly){Write-HBLog -Message "TestOnly: $action; object=$($object.DistinguishedName)" -Level INFO -ScriptName $scriptName}
             elseif($PSCmdlet.ShouldProcess($object.DistinguishedName,$action)){
                 Move-ADObject -Identity $object.DistinguishedName -TargetPath $target -ErrorAction Stop
-                Write-Log -Message "Moved $($object.DistinguishedName) to $target." -Level INFO -ScriptName $scriptName
+                Write-HBLog -Message "Moved $($object.DistinguishedName) to $target." -Level INFO -ScriptName $scriptName
             }
             break
         }
     }
 }
-Write-Log -Message "Completed $scriptName." -Level INFO -ScriptName $scriptName
+Write-HBLog -Message "Completed $scriptName." -Level INFO -ScriptName $scriptName
