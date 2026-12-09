@@ -30,14 +30,14 @@ if(Test-Path -LiteralPath $upgradePath){
 if($PSCmdlet.ShouldProcess('Windows Update services and cache','Stop services, rename update caches, and restart previously running services')){
     $serviceNames='wuauserv','cryptSvc','bits','msiserver'
     $runningServices=@()
-    foreach($serviceName in $serviceNames){
-        $service=Get-Service -Name $serviceName -ErrorAction SilentlyContinue
-        if($service -and $service.Status -eq 'Running'){
-            Stop-Service -Name $serviceName -Force -ErrorAction Stop
-            $runningServices+=$serviceName
-        }
-    }
     try {
+        foreach($serviceName in $serviceNames){
+            $service=Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+            if($service -and $service.Status -eq 'Running'){
+                Stop-Service -Name $serviceName -Force -ErrorAction Stop
+                $runningServices+=$serviceName
+            }
+        }
         foreach($item in @(
             @{Path=(Join-Path $env:windir 'SoftwareDistribution');NewName='SoftwareDistribution.HB-Old'},
             @{Path=(Join-Path $env:windir 'System32\catroot2');NewName='catroot2.HB-Old'}
