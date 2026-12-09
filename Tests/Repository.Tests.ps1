@@ -110,3 +110,31 @@ Describe 'Destructive operation safety' {
         $unsafeFiles | Should -BeNullOrEmpty
     }
 }
+
+
+Describe 'Configuration Manager WMI contract checks' {
+    BeforeAll {
+        $boundaryReport = Get-Content -LiteralPath (Join-Path $repositoryRoot 'ConfigMgr/Report-BoundaryGroup.ps1') -Raw
+        $deploymentReport = Get-Content -LiteralPath (Join-Path $repositoryRoot 'ConfigMgr/Report-DeploymentStatus.ps1') -Raw
+    }
+
+    It 'uses the documented plural boundary-group site-systems class and membership class' {
+        $boundaryReport | Should -Match 'SMS_BoundaryGroupSiteSystems'
+        $boundaryReport | Should -Match 'SMS_BoundaryGroupMembers'
+        $boundaryReport | Should -Not -Match 'SMS_BoundaryGroupSiteSystem\b'
+        $boundaryReport | Should -Not -Match 'SMS_BoundaryGroupBoundary\b'
+    }
+
+    It 'maps the documented IPv6 prefix and IP range boundary types correctly' {
+        $boundaryReport | Should -Match "2 \{'IPv6Prefix'\}"
+        $boundaryReport | Should -Match "3 \{'IPRange'\}"
+    }
+
+    It 'uses documented deployment and summary fields instead of unsupported property names' {
+        $deploymentReport | Should -Match 'DeploymentName'
+        $deploymentReport | Should -Match 'TargetName'
+        $deploymentReport | Should -Match 'NumberSuccess'
+        $deploymentReport | Should -Match 'NumberErrors'
+        $deploymentReport | Should -Not -Match 'PackageType|PackageName|LastEnforcementMessageTime'
+    }
+}
