@@ -20,7 +20,7 @@ $ErrorActionPreference='Stop'
 $servers=@(Get-Content -LiteralPath $ComputerList -ErrorAction Stop | ForEach-Object{$_.Trim()} | Where-Object{$_ -and -not $_.StartsWith('#')} | Select-Object -Unique)
 if(-not $servers.Count){throw 'Computer list contains no target names.'}
 $results=foreach($server in $servers){
-    Write-Host "Processing $server..."
+    Write-Information -MessageData "Processing $server..." -InformationAction Continue
     try{
         Invoke-Command -ComputerName $server -ErrorAction Stop -ScriptBlock {
             $hotfixCount=@(Get-HotFix -ErrorAction Stop).Count
@@ -40,5 +40,5 @@ $results=foreach($server in $servers){
 $directory=Split-Path -Parent $OutputCsv
 if($directory -and -not(Test-Path $directory)){New-Item -ItemType Directory -Path $directory -Force|Out-Null}
 $results|Export-Csv -LiteralPath $OutputCsv -NoTypeInformation -Encoding UTF8 -ErrorAction Stop
-Write-Host "Patch compliance report saved to $OutputCsv"
+Write-Information -MessageData "Patch compliance report saved to $OutputCsv" -InformationAction Continue
 $results
