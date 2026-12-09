@@ -7,7 +7,7 @@
     the password at next logon. Can email results if SMTP is configured.
 
 CSV schema:
-    SamAccountName, NewPassword, ForceChange
+    SamAccountName, ForceChange
 
 .PARAMETERS
     -InputCsv: path to CSV
@@ -40,8 +40,8 @@ $scriptName = 'Password-Reset-Bulk'
 Write-Log -Message "Starting $scriptName (DryRun=$DryRun)" -Level INFO -ScriptName $scriptName
 
 if (-not $DefaultPassword) {
-    $pwd = Read-Host "Enter default password (secure)" -AsSecureString
-    $DefaultPassword = $pwd
+    $securePassword = Read-Host "Enter default password (secure)" -AsSecureString
+    $DefaultPassword = $securePassword
 }
 
 $entries = @()
@@ -55,7 +55,10 @@ if ($InputCsv) {
 $results = @()
 foreach ($e in $entries) {
     $sam = $e.SamAccountName
-    $newPass = if ($e.NewPassword) { ConvertTo-SecureString $e.NewPassword -AsPlainText -Force } else { $DefaultPassword }
+    if ($e.PSObject.Properties.Name -contains 'NewPassword' -and -not [string]::IsNullOrWhiteSpace([string]$e.NewPassword)) {
+        throw "Plain-text NewPassword values in the CSV are not supported. Supply the password securely through -DefaultPassword or the secure prompt."
+    }
+    $newPass = $DefaultPassword
     Write-Log -Message "Processing password reset for $sam" -Level INFO -ScriptName $scriptName
 
     if ($DryRun) {
