@@ -57,14 +57,14 @@ foreach($path in $paths){
     }
 }
 if($Aggressive){
-    ${userProfile}s=Get-CimInstance Win32_UserProfile -ErrorAction Stop | Where-Object { -not $_.Special -and $_.LocalPath -like 'C:\Users\*' }
-    foreach(${userProfile} in ${userProfile}s){
-        ${userProfile}Path=${userProfile}.LocalPath
+    $userProfiles=Get-CimInstance Win32_UserProfile -ErrorAction Stop | Where-Object { -not $_.Special -and $_.LocalPath -like 'C:\Users\*' }
+    foreach($userProfile in $userProfiles){
+        $userProfilePath=$userProfile.LocalPath
         foreach($relative in @('AppData\Local\Google\Chrome\User Data\Default\Cache',
             'AppData\Local\Google\Chrome\User Data\Default\GPUCache',
             'AppData\Local\Microsoft\Edge\User Data\Default\Cache',
             'AppData\Local\Microsoft\Edge\User Data\Default\GPUCache')){
-            $cache=Join-Path ${userProfile}Path $relative
+            $cache=Join-Path $userProfilePath $relative
             if(Test-Path -LiteralPath $cache -PathType Container){
                 Get-ChildItem -LiteralPath $cache -Force -ErrorAction SilentlyContinue | ForEach-Object { Remove-Safely -LiteralPath $_.FullName }
             }
@@ -73,14 +73,14 @@ if($Aggressive){
 }
 if($RemoveInactiveProfiles){
     $cutoff=(Get-Date).AddDays(-$DaysOld)
-    ${userProfile}s=Get-CimInstance Win32_UserProfile -ErrorAction Stop | Where-Object {
+    $userProfiles=Get-CimInstance Win32_UserProfile -ErrorAction Stop | Where-Object {
         -not $_.Special -and -not $_.Loaded -and $_.LocalPath -like 'C:\Users\*' -and $_.LastUseTime -and $_.LastUseTime -lt $cutoff
     }
-    foreach(${userProfile} in ${userProfile}s){
-        $path=${userProfile}.LocalPath
-        if($DryRun){Write-Log 'INFO' "DryRun: would remove inactive profile $path (last use $(${userProfile}.LastUseTime))"}
-        elseif($PSCmdlet.ShouldProcess($path,"Delete inactive Windows user profile last used $(${userProfile}.LastUseTime)")){
-            Remove-CimInstance -InputObject ${userProfile} -ErrorAction Stop
+    foreach($userProfile in $userProfiles){
+        $path=$userProfile.LocalPath
+        if($DryRun){Write-Log 'INFO' "DryRun: would remove inactive profile $path (last use $($userProfile.LastUseTime))"}
+        elseif($PSCmdlet.ShouldProcess($path,"Delete inactive Windows user profile last used $($userProfile.LastUseTime)")){
+            Remove-CimInstance -InputObject $userProfile -ErrorAction Stop
             Write-Log 'INFO' "Removed inactive profile $path"
         }
     }
