@@ -34,7 +34,8 @@ param(
 $drives = Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Used -gt 0 }
 
 $report = foreach ($d in $drives) {
-    $total = $d.Used + $d.Free
+    $total = [double]$d.Used + [double]$d.Free
+    if ($total -le 0) { continue }
     $pct   = [math]::Round(($d.Used / $total) * 100, 2)
 
     [pscustomobject]@{
@@ -50,12 +51,16 @@ $report = foreach ($d in $drives) {
 $report | Format-Table -AutoSize
 
 if ($OutputPath) {
+    $directory = Split-Path -Parent $OutputPath
+    if ($directory -and -not (Test-Path -LiteralPath $directory -PathType Container)) {
+        New-Item -Path $directory -ItemType Directory -Force -ErrorAction Stop | Out-Null
+    }
     if ($Html) {
         $report | ConvertTo-Html -Title "Disk Usage Report" |
-            Set-Content -Path $OutputPath
+            Set-Content -LiteralPath $OutputPath -ErrorAction Stop
     }
     else {
-        $report | Export-Csv -Path $OutputPath -NoTypeInformation
+        $report | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -ErrorAction Stop
     }
 
     Write-Host "Report saved to $OutputPath" -ForegroundColor Green
