@@ -40,6 +40,10 @@ Describe 'PowerShell repository integrity' {
             }
         }
 
+        foreach ($failure in $parseFailures) {
+            Write-Host "PARSER ERROR: $failure"
+        }
+
         $parseFailures | Should -BeNullOrEmpty
     }
 
