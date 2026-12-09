@@ -87,15 +87,15 @@ try {
     # Last policy retrieval time
     $PolicyLast = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\CCM\Policy\History" -ErrorAction SilentlyContinue).LastPolicyRetrievalTime
 
-    # Last heartbeat time
-    $Heartbeat = (Get-WmiObject -Namespace "root\ccm" -Class CCM_ClientUtilities -ErrorAction SilentlyContinue).GetClientInfo().HeartbeatDiscoveryTime
+    # Heartbeat discovery is a site-server client activity signal, not a reliable local WMI field.
+    # Leave it explicitly unknown rather than report an invented timestamp.
+    $Heartbeat = "Not available from local client WMI"
 
-    # Client activity status
-    $ClientStatus = if ($ClientService.Status -eq "Running") { "Active" } else { "Inactive" }
+    # Service state is not the same as site-reported client activity.
+    $ClientStatus = if ($ClientService.Status -eq "Running") { "ServiceRunning" } else { "ServiceStopped" }
 
-    # Remediation readiness: check CCMExec and CCMSetup services
-    $SetupService = Get-Service -Name ccmsetup -ErrorAction SilentlyContinue
-    $RemediationReady = if ($ClientService.Status -eq "Running" -and $SetupService.Status -eq "Running") { $true } else { $false }
+    # A healthy client does not require the transient CCMSetup service to be running.
+    $RemediationReady = ($ClientService.Status -eq "Running" -and (Test-Path (Join-Path $ClientPath "CcmExec.exe")))
 
     # Prepare report object
     $Report = [PSCustomObject]@{
