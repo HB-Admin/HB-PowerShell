@@ -1,198 +1,111 @@
 <#
 .SYNOPSIS
-    Performs a comprehensive health check on a Microsoft Endpoint Configuration Manager (ConfigMgr / SCCM) Site Server.
-
+    Report Configuration Manager site-provider, service, SQL, and host health.
 .DESCRIPTION
-    This script is intended for administrators to validate the health and functionality of a ConfigMgr Site Server.
-    It performs the following checks:
-        • WMI connectivity to the SCCM site namespace (root\SMS\site_<SiteCode>)
-        • Status of critical SCCM services
-        • Installed site roles and their operational state
-        • Database connectivity
-        • Basic system metrics (CPU, disk, memory)
-
-    All steps are logged to:
-        C:\HB-Powershell\Logs
-
-    Final structured report is exported to CSV at:
-        C:\HB-Powershell\Reports
-
-.PARAMETER SiteCode
-    Three-letter SCCM Site Code (Required)
-
-.PARAMETER SiteServer
-    Name of the SCCM Site Server. Defaults to local computer.
-
-.PARAMETER OutputPath
-    Directory where the CSV report is saved. Defaults to C:\HB-Powershell\Reports
-
-.EXAMPLE
-    .\HealthCheck-SiteServer.ps1 -SiteCode LAB
-
-.EXAMPLE
-    .\HealthCheck-SiteServer.ps1 -SiteServer CM01 -SiteCode P01 -OutputPath "D:\Reports"
-
-.NOTES
-    Author: Harman Badesha
-    Date:   2025-11-20
-    Version: 1.1
+    Uses documented SMS Provider classes. Host metrics and service checks run against
+    SiteServer, not the administrator's workstation. SQL connectivity is tested using
+    the SQL server and database recorded in SMS_SCI_SiteDefinition. No site configuration
+    is modified. Requires provider read access and Windows/SQL connectivity.
 #>
-
+[CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)]
-    [string]$SiteCode,
-
-    [string]$SiteServer = $env:COMPUTERNAME,
-
-    [string]$OutputPath = "C:\HB-Powershell\Reports"
+    [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9]{3}$')][string]$SiteCode,
+    [ValidateNotNullOrEmpty()][string]$SiteServer=$env:COMPUTERNAME,
+    [ValidateNotNullOrEmpty()][string]$OutputPath=(Join-Path $PSScriptRoot '..\Reports')
 )
-
-# ================================
-#   LOGGING INITIALIZATION
-# ================================
-$LogPath = "C:\HB-Powershell\Logs"
-if (-not (Test-Path $LogPath)) { New-Item -Path $LogPath -ItemType Directory -Force | Out-Null }
-if (-not (Test-Path $OutputPath)) { New-Item -Path $OutputPath -ItemType Directory -Force | Out-Null }
-
-$LogFile = Join-Path $LogPath "HealthCheck-SiteServer_$(Get-Date -Format 'yyyyMMdd_HHmmss').log"
-
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
+if(-not (Test-Path -LiteralPath $OutputPath -PathType Container)){
+    New-Item -Path $OutputPath -ItemType Directory -Force -ErrorAction Stop | Out-Null
+}
+$logFile=Join-Path $OutputPath ("HealthCheck-SiteServer_{0}.log" -f (Get-Date -Format 'yyyyMMdd_HHmmss'))
 function Write-Log {
-    param([string]$Message)
-    Add-Content -Path $LogFile -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')`t$Message"
+    param([Parameter(Mandatory)][string]$Message)
+    Add-Content -LiteralPath $logFile -Value ("{0} | {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'),$Message) -ErrorAction Stop
 }
-
-Write-Log "===== Starting HealthCheck-SiteServer.ps1 ====="
-Write-Log "SiteServer: $SiteServer | SiteCode: $SiteCode"
-
-# ================================
-#   TEST WMI CONNECTION
-# ================================
-$Namespace = "root\SMS\site_$SiteCode"
+$namespace="root\SMS\site_$SiteCode"
+Write-Log "Starting site-server health check. Provider=$SiteServer SiteCode=$SiteCode"
+$cimSession=$null
 try {
-    Get-WmiObject -Namespace $Namespace -Class SMS_ProviderLocation -ComputerName $SiteServer -ErrorAction Stop | Out-Null
-    Write-Log "WMI connection successful."
-    $WMIConnected = $true
-}
-catch {
-    Write-Log "ERROR: Failed WMI connection to $Namespace on $SiteServer"
-    $WMIConnected = $false
-}
+    $sessionOption=New-CimSessionOption -Protocol Dcom
+    $cimSession=New-CimSession -ComputerName $SiteServer -SessionOption $sessionOption -ErrorAction Stop
+    Get-CimInstance -CimSession $cimSession -Namespace 'root\SMS' -ClassName SMS_ProviderLocation -Filter "SiteCode='$SiteCode'" -ErrorAction Stop | Out-Null
+    $site=Get-CimInstance -CimSession $cimSession -Namespace $namespace -ClassName SMS_Site -ErrorAction Stop |
+        Where-Object SiteCode -eq $SiteCode | Select-Object -First 1
+    if(-not $site){throw "Site '$SiteCode' was not returned by the SMS Provider."}
 
-# ================================
-#   CHECK SCCM SERVICES
-# ================================
-Write-Log "Checking SCCM services..."
+    $siteDefinition=Get-CimInstance -CimSession $cimSession -Namespace $namespace -ClassName SMS_SCI_SiteDefinition -Filter "SiteCode='$SiteCode'" -ErrorAction Stop |
+        Select-Object -First 1
+    $siteSystems=@(Get-CimInstance -CimSession $cimSession -Namespace $namespace -ClassName SMS_SCI_SysResUse -Filter "SiteCode='$SiteCode'" -ErrorAction Stop)
 
-$ServiceList = @(
-    "smsexec",      # SMS Executive
-    "ccmexec",      # Client agent (optional for local)
-    "sms_site_component" # Example component service
-)
+    $services=@(Get-CimInstance -CimSession $cimSession -ClassName Win32_Service -Filter "Name='SMS_EXECUTIVE' OR Name='SMS_SITE_COMPONENT_MANAGER'" -ErrorAction Stop)
+    $serviceStatus=foreach($name in 'SMS_EXECUTIVE','SMS_SITE_COMPONENT_MANAGER'){
+        $service=$services | Where-Object Name -eq $name | Select-Object -First 1
+        [pscustomobject]@{ServiceName=$name;Status=$(if($service){$service.State}else{'NotInstalled'})}
+    }
 
-$ServiceStatus = @()
-foreach ($svcName in $ServiceList) {
-    $svc = Get-Service -Name $svcName -ErrorAction SilentlyContinue
-    if ($svc) {
-        $ServiceStatus += [PSCustomObject]@{
-            ServiceName = $svcName
-            Status      = $svc.Status
+    $sqlServer=if($siteDefinition){[string]$siteDefinition.SQLServerName}else{''}
+    $sqlDatabase=if($siteDefinition){[string]$siteDefinition.SQLDatabaseName}else{''}
+    $databaseCheck='NotConfigured'
+    $databaseError=$null
+    if(-not [string]::IsNullOrWhiteSpace($sqlServer) -and -not [string]::IsNullOrWhiteSpace($sqlDatabase)){
+        $connection=$null
+        try {
+            $builder=[System.Data.SqlClient.SqlConnectionStringBuilder]::new()
+            $builder.DataSource=$sqlServer
+            $builder.InitialCatalog=$sqlDatabase
+            $builder.IntegratedSecurity=$true
+            $builder.ConnectTimeout=5
+            $connection=[System.Data.SqlClient.SqlConnection]::new($builder.ConnectionString)
+            $connection.Open()
+            $databaseCheck='Connected'
+        } catch {
+            $databaseCheck='Failed'
+            $databaseError=$_.Exception.Message
+        } finally {
+            if($connection){$connection.Dispose()}
         }
     }
-    else {
-        $ServiceStatus += [PSCustomObject]@{
-            ServiceName = $svcName
-            Status      = "Not Installed"
-        }
+
+    $processors=@(Get-CimInstance -CimSession $cimSession -ClassName Win32_Processor -ErrorAction Stop)
+    $computer=Get-CimInstance -CimSession $cimSession -ClassName Win32_ComputerSystem -ErrorAction Stop
+    $operatingSystem=Get-CimInstance -CimSession $cimSession -ClassName Win32_OperatingSystem -ErrorAction Stop
+    $disks=@(Get-CimInstance -CimSession $cimSession -ClassName Win32_LogicalDisk -Filter 'DriveType=3' -ErrorAction Stop)
+    $freeDiskBytes=($disks | Measure-Object -Property FreeSpace -Sum).Sum
+    $freeMemoryGB=[math]::Round(([double]$operatingSystem.FreePhysicalMemory / 1MB),2)
+    $roleSummary=@($siteSystems | ForEach-Object {
+        '{0} [{1}] {2}' -f $_.RoleName,$_.ItemName,$_.NALPath
+    }) -join '; '
+    $serviceSummary=@($serviceStatus | ForEach-Object {"$($_.ServiceName)=$($_.Status)"}) -join '; '
+
+    $report=[pscustomobject]@{
+        SiteServer=$SiteServer
+        SiteCode=$SiteCode
+        SiteName=$site.SiteName
+        SiteVersion=$site.Version
+        SiteStatus=$site.Status
+        ProviderConnected=$true
+        SqlServer=$sqlServer
+        SqlDatabase=$sqlDatabase
+        DatabaseStatus=$databaseCheck
+        DatabaseError=$databaseError
+        CPUUsagePercent=[math]::Round((($processors | Measure-Object -Property LoadPercentage -Average).Average),2)
+        FreeDiskGB=[math]::Round(([double]$freeDiskBytes / 1GB),2)
+        TotalMemoryGB=[math]::Round(([double]$computer.TotalPhysicalMemory / 1GB),2)
+        FreeMemoryGB=$freeMemoryGB
+        ServicesStatus=$serviceSummary
+        SiteSystemRoleCount=$siteSystems.Count
+        SiteSystemRoles=$roleSummary
+        CheckedAt=Get-Date
     }
+    $csvFile=Join-Path $OutputPath ("SiteServerHealthReport_{0}_{1}.csv" -f $SiteCode,(Get-Date -Format 'yyyyMMdd_HHmmss'))
+    $report | Export-Csv -LiteralPath $csvFile -NoTypeInformation -Encoding UTF8 -ErrorAction Stop
+    Write-Log "Completed site-server health check. DatabaseStatus=$databaseCheck Output=$csvFile"
+    $report
+    Write-Output "Report: $csvFile"
+} catch {
+    Write-Log "ERROR: $($_.Exception.Message)"
+    throw
+} finally {
+    if($cimSession){Remove-CimSession -CimSession $cimSession -ErrorAction SilentlyContinue}
 }
-
-# Convert service status to string for report
-$ServiceStatusString = $ServiceStatus | ForEach-Object { "$($_.ServiceName)=$($_.Status)" } -join "; "
-
-# ================================
-#   RETRIEVE SITE ROLES
-# ================================
-Write-Log "Retrieving site roles..."
-
-$RoleInfo = @()
-try {
-    $SiteRoles = Get-WmiObject -Namespace $Namespace -Class SMS_Site -ComputerName $SiteServer -ErrorAction Stop
-    foreach ($role in $SiteRoles) {
-        $RoleInfo += [PSCustomObject]@{
-            SiteCode  = $role.SiteCode
-            SiteName  = $role.SiteName
-            RoleName  = $role.RoleName
-            RoleState = if ($role.RoleState) { $role.RoleState } else { "Unknown" }
-        }
-    }
-}
-catch {
-    Write-Log "ERROR retrieving site roles: $_"
-}
-
-# Convert roles to string for report
-$SiteRolesString = $RoleInfo | ForEach-Object { "$($_.RoleName)=$($_.RoleState)" } -join "; "
-
-# ================================
-#   DATABASE CONNECTIVITY
-# ================================
-Write-Log "Checking database connectivity..."
-$DBConnected = $false
-try {
-    $SQLInstance = ($SiteRoles | Select-Object -First 1).SiteServerName
-    if ($SQLInstance) {
-        $conn = New-Object System.Data.SqlClient.SqlConnection "Server=$SQLInstance;Database=master;Integrated Security=True;"
-        $conn.Open()
-        $conn.Close()
-        $DBConnected = $true
-        Write-Log "Database connection OK."
-    }
-    else {
-        Write-Log "No SQL instance information available from site roles."
-    }
-}
-catch {
-    Write-Log "ERROR connecting to SQL database: $_"
-}
-
-# ================================
-#   SYSTEM HEALTH METRICS
-# ================================
-Write-Log "Collecting system health metrics..."
-$CPUUsage    = (Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average
-$FreeDisk    = (Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" | Measure-Object -Property FreeSpace -Sum).Sum / 1GB
-$TotalMemory = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB
-$FreeMemory  = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1024 / 1GB
-
-# ================================
-#   PREPARE REPORT
-# ================================
-$Report = [PSCustomObject]@{
-    SiteServer        = $SiteServer
-    SiteCode          = $SiteCode
-    WMIConnected      = $WMIConnected
-    DatabaseConnected = $DBConnected
-    CPUUsagePercent   = [math]::Round($CPUUsage,2)
-    FreeDiskGB        = [math]::Round($FreeDisk,2)
-    TotalMemoryGB     = [math]::Round($TotalMemory,2)
-    FreeMemoryGB      = [math]::Round($FreeMemory,2)
-    ServicesStatus    = $ServiceStatusString
-    SiteRoles         = $SiteRolesString
-}
-
-# ================================
-#   EXPORT TO CSV
-# ================================
-$CsvFile = Join-Path $OutputPath "SiteServerHealthReport_$SiteCode_$(Get-Date -Format 'yyyyMMdd_HHmmss').csv"
-try {
-    $Report | Export-Csv -Path $CsvFile -NoTypeInformation -Force
-    Write-Log "CSV report saved to $CsvFile"
-}
-catch {
-    Write-Log "ERROR writing CSV: $_"
-    throw "Failed to write CSV report."
-}
-
-Write-Log "===== HealthCheck-SiteServer.ps1 completed successfully ====="
-Write-Output "Site Server Health Report generated successfully:"
-Write-Output $CsvFile

@@ -11,7 +11,7 @@
     .\Intune-CApolicyAudit.ps1 -OutputPath .\Reports\ConditionalAccess.csv
 #>
 [CmdletBinding()]
-param([string]$OutputPath=(Join-Path $PSScriptRoot "..\Reports\ConditionalAccess-$(Get-Date -Format 'yyyyMMdd-HHmmss').csv'))
+param([string]$OutputPath=(Join-Path $PSScriptRoot "..\Reports\ConditionalAccess-$(Get-Date -Format 'yyyyMMdd-HHmmss').csv"))
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 try{
@@ -38,4 +38,9 @@ try{
     if($dir -and -not(Test-Path $dir)){New-Item -ItemType Directory -Path $dir -Force|Out-Null}
     $report|Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
     $report
-}catch{Write-Error "Conditional Access audit failed: $($_.Exception.Message)";throw}
+}
+catch {
+    $message = $_.Exception.Message
+    Write-Error "Conditional Access audit failed: $message"
+    throw
+}

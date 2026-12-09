@@ -1,63 +1,43 @@
 <#
 .SYNOPSIS
-    Backup or restore all Group Policy Objects (GPOs).
-
+    Back up all Group Policy Objects or restore selected backups.
 .DESCRIPTION
-    Automates GPO backup and restore using the Group Policy module.
-    Allows full GPO backup or restoring from a selected backup folder.
-
+    Requires the GroupPolicy module and suitable domain permissions.
+    Restore mode requires an existing backup directory and restores each backup by BackupId.
 .PARAMETER Mode
-    "Backup" or "Restore".
-
+    Backup or Restore.
 .PARAMETER Path
-    Location to store or restore GPO backups.
-
-.EXAMPLE
-    .\GPO-BackupAndRestore.ps1 -Mode Backup -Path "C:\GPO-Backups"
-
-.NOTES
-    Author  : HB-Admin
-    Created : 2025-02-19
-    Version : 1.0
+    Backup directory.
 #>
-
-[CmdletBinding()]
-param (
-    [Parameter(Mandatory)]
-    [ValidateSet("Backup", "Restore")]
-    [string]$Mode,
-
-    [Parameter(Mandatory)]
-    [string]$Path
+[CmdletBinding(SupportsShouldProcess=$true, ConfirmImpact='High')]
+param(
+    [Parameter(Mandatory)][ValidateSet('Backup','Restore')][string]$Mode,
+    [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Path
 )
-
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module GroupPolicy -ErrorAction Stop
 
-# Ensure the folder exists
-if (!(Test-Path $Path)) {
-    New-Item -Path $Path -ItemType Directory -Force | Out-Null
-}
-
-switch ($Mode) {
-    "Backup" {
-        Write-Host "Backing up all GPOs to $Path..."
-        Backup-Gpo -All -Path $Path
-        Write-Host "Backup complete."
+if ($Mode -eq 'Backup') {
+    if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
+        New-Item -Path $Path -ItemType Directory -Force -ErrorAction Stop | Out-Null
     }
-
-    "Restore" {
-        Write-Host "Restoring GPOs from $Path..."
-
-        $backups = Get-GPOBackup -Path $Path
-        foreach ($backup in $backups) {
-            try {
-                Restore-GPO -Guid $backup.Id -Path $Path -Confirm:$false
-                Write-Host "Restored: $($backup.DisplayName)"
-            }
-            catch {
-                Write-Warning "Failed to restore $($backup.DisplayName): $_"
-            }
+    if ($PSCmdlet.ShouldProcess($Path,'Back up all Group Policy Objects')) {
+        Backup-Gpo -All -Path $Path -ErrorAction Stop | Out-Null
+        Write-Output "GPO backup completed: $Path"
+    }
+} else {
+    if (-not (Test-Path -LiteralPath $Path -PathType Container)) { throw "Backup directory does not exist: $Path" }
+    $backups = @(Get-GPOBackup -Path $Path -ErrorAction Stop)
+    if ($backups.Count -eq 0) { throw "No GPO backups were found in: $Path" }
+    foreach ($backup in $backups) {
+        if (-not $backup.BackupId -or [string]::IsNullOrWhiteSpace([string]$backup.BackupId)) {
+            Write-Warning "Skipping backup '$($backup.DisplayName)' because it has no BackupId."
+            continue
         }
-        Write-Host "Restore operation completed."
+        if ($PSCmdlet.ShouldProcess($backup.DisplayName,"Restore GPO from backup $($backup.BackupId)")) {
+            Restore-GPO -BackupId $backup.BackupId -Path $Path -Confirm:$false -ErrorAction Stop
+            Write-Output "Restored: $($backup.DisplayName)"
+        }
     }
 }

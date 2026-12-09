@@ -1,56 +1,38 @@
 <#
 .SYNOPSIS
-    Generates uptime report for servers.
-
+    Generate a server uptime report with explicit per-host error status.
 .DESCRIPTION
-    Reports system uptime by calculating the difference between current time
-    and last boot timestamp using Win32_OperatingSystem CIM object.
-
+    Reads one computer name per line and queries Win32_OperatingSystem through CIM.
+    Failed hosts remain in the CSV with an Error value rather than disappearing.
 .PARAMETER ComputerList
-    TXT file with server names.
-
+    Text file containing computer names.
 .PARAMETER OutputCsv
-    Path to save report.
-
-.EXAMPLE
-    .\Report-ServerUptime.ps1 -ComputerList servers.txt -OutputCsv uptime.csv
-
-.NOTES
-    Author  : HB-Admin
-    Created : 2025-02-19
-    Version : 1.0
+    Destination CSV path.
 #>
-
 [CmdletBinding()]
-param (
-    [Parameter(Mandatory)]
-    [string]$ComputerList,
-
-    [Parameter(Mandatory)]
-    [string]$OutputCsv
+param(
+    [Parameter(Mandatory)][ValidateScript({Test-Path -LiteralPath $_ -PathType Leaf})][string]$ComputerList,
+    [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$OutputCsv
 )
-
-$servers = Get-Content $ComputerList
-$report = @()
-
-foreach ($server in $servers) {
-    Write-Host "Checking uptime on $server..."
-
-    try {
-        $os = Get-CimInstance -ClassName Win32_OperatingSystem -ComputerName $server
-        $lastBoot = $os.LastBootUpTime
-        $uptime   = (Get-Date) - $lastBoot
-
-        $report += [PSCustomObject]@{
-            ComputerName = $server
-            LastBootTime = $lastBoot
-            UptimeDays   = [math]::Round($uptime.TotalDays, 2)
-        }
-    }
-    catch {
-        Write-Warning "Failed to connect to $server"
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
+$servers=@(Get-Content -LiteralPath $ComputerList -ErrorAction Stop|ForEach-Object{$_.Trim()}|Where-Object{$_ -and -not $_.StartsWith('#')}|Select-Object -Unique)
+if(-not $servers.Count){throw 'Computer list contains no target names.'}
+$report=foreach($server in $servers){
+    try{
+        $os=Get-CimInstance -ClassName Win32_OperatingSystem -ComputerName $server -ErrorAction Stop
+        if(-not $os){throw 'Win32_OperatingSystem returned no data.'}
+        $lastBoot=$os.LastBootUpTime
+        $uptime=(Get-Date)-$lastBoot
+        [pscustomobject]@{ComputerName=$server;LastBootTime=$lastBoot;UptimeDays=[math]::Round($uptime.TotalDays,2);Error=$null}
+    }catch{
+        [pscustomobject]@{ComputerName=$server;LastBootTime=$null;UptimeDays=$null;Error=$_.Exception.Message}
     }
 }
-
-$report | Export-Csv -Path $OutputCsv -NoTypeInformation
-Write-Host "Server uptime report generated: $OutputCsv"
+$directory=Split-Path -Parent $OutputCsv
+if($directory -and -not(Test-Path -LiteralPath $directory -PathType Container)){
+    New-Item -Path $directory -ItemType Directory -Force -ErrorAction Stop|Out-Null
+}
+$report|Export-Csv -LiteralPath $OutputCsv -NoTypeInformation -Encoding UTF8 -ErrorAction Stop
+Write-Information -MessageData "Server uptime report generated: $OutputCsv" -InformationAction Continue
+$report

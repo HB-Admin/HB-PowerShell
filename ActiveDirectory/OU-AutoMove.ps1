@@ -1,86 +1,57 @@
 <#
 .SYNOPSIS
-    Move AD objects to OUs based on attribute rules.
-
+    Move AD user objects to OUs based on explicit attribute rules.
 .DESCRIPTION
-    This script reads rules (hard-coded or CSV) that map attribute values to target OUs.
-    For example, move users with Department "HR" to "OU=HR,DC=contoso,DC=com".
-
-    Requires: ActiveDirectory module
-
-.PARAMETER RulesCsv
-    Optional CSV that defines mapping rules. CSV schema:
-    Attribute,Value,TargetOU
-    e.g. Department,HR,"OU=HR,DC=contoso,DC=com"
-
-.PARAMETER TestOnly
-    If specified, performs no moves; logs planned moves only.
-
-.PARAMETER Filter
-    Optional LDAP filter for objects to evaluate (default: user objects).
-
-.EXAMPLE
-    .\OU-AutoMove.ps1 -RulesCsv .\ou-rules.csv -TestOnly
-
-.NOTES
-    Author  : Harman Badesha (HB-Admin)
-    Created : 2025-02-20
-    Version : 1.0
+    Rules CSV columns: Attribute,Value,TargetOU. The first matching rule wins.
+    SearchBase is mandatory so moves are limited to an explicitly approved OU.
+    Use -TestOnly or -WhatIf to preview. No example domain or target OU is assumed.
+    Requires the ActiveDirectory module and appropriate move permissions.
 #>
-
-[CmdletBinding()]
+[CmdletBinding(SupportsShouldProcess=$true,ConfirmImpact='High')]
 param(
-    [string] $RulesCsv,
-    [switch] $TestOnly,
-    [string] $Filter = "(objectClass=user)"
+    [Parameter(Mandatory)][ValidateScript({Test-Path -LiteralPath $_ -PathType Leaf})][string]$RulesCsv,
+    [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$SearchBase,
+    [switch]$TestOnly,
+    [ValidateNotNullOrEmpty()][string]$Filter='(&(objectCategory=person)(objectClass=user))'
 )
-
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ActiveDirectory -ErrorAction Stop
-$modulePath = Join-Path $PSScriptRoot '..\modules\Logging-Utility\Logging-Utility.psm1'
-if (Test-Path $modulePath) { Import-Module $modulePath -Force }
-
-$scriptName = 'OU-AutoMove'
-Write-Log -Message "Starting $scriptName (TestOnly=$TestOnly)" -Level INFO -ScriptName $scriptName
-
-# Load rules
-$rules = @()
-if ($RulesCsv) {
-    try {
-        $rules = Import-Csv -Path $RulesCsv
-    } catch {
-        Write-ErrorLog -Message "Failed to load rules CSV $RulesCsv: $_" -ScriptName $scriptName
-        throw
-    }
-} else {
-    # Example default rules - edit as needed
-    $rules += [PSCustomObject]@{ Attribute="Department"; Value="HR"; TargetOU="OU=HR,DC=contoso,DC=com" }
-    $rules += [PSCustomObject]@{ Attribute="Office"; Value="Vancouver"; TargetOU="OU=Vancouver,DC=contoso,DC=com" }
+$modulePath=Join-Path $PSScriptRoot '..\Modules\Logging-Utility\Logging-Utility.psm1'
+if(Test-Path $modulePath){Import-Module $modulePath -Force -ErrorAction Stop}
+$scriptName='OU-AutoMove'
+Get-ADOrganizationalUnit -Identity $SearchBase -ErrorAction Stop | Out-Null
+$rules=@(Import-Csv -LiteralPath $RulesCsv -ErrorAction Stop)
+if(-not $rules.Count){throw 'Rules CSV contains no mapping rules.'}
+foreach($column in 'Attribute','Value','TargetOU'){
+    if($column -notin $rules[0].PSObject.Properties.Name){throw "Rules CSV is missing required column '$column'."}
 }
-
-# Find objects
-$objects = Get-ADObject -LDAPFilter $Filter -Properties * -ErrorAction Stop
-
-foreach ($obj in $objects) {
-    foreach ($r in $rules) {
-        $attr = $r.Attribute
-        $val = $r.Value
-        $target = $r.TargetOU
-
-        $objVal = $obj.$attr
-        if ($null -ne $objVal -and ($objVal -eq $val)) {
-            Write-Log -Message "Object $($obj.DistinguishedName) matches rule $attr=$val -> $target" -Level INFO -ScriptName $scriptName
-            if (-not $TestOnly) {
-                try {
-                    Move-ADObject -Identity $obj.DistinguishedName -TargetPath $target -ErrorAction Stop
-                    Write-Log -Message "Moved $($obj.DistinguishedName) to $target" -Level INFO -ScriptName $scriptName
-                } catch {
-                    Write-ErrorLog -Message "Failed to move $($obj.DistinguishedName): $_" -ScriptName $scriptName
-                }
-            } else {
-                Write-Log -Message "TestOnly: would move $($obj.DistinguishedName) to $target" -Level INFO -ScriptName $scriptName
+$allowedAttributes=@('department','title','description','company','city','state','postalCode','physicalDeliveryOfficeName') + @(1..15 | ForEach-Object {"extensionAttribute$_"})
+foreach($rule in $rules){
+    $attribute=([string]$rule.Attribute).Trim()
+    $target=([string]$rule.TargetOU).Trim()
+    if([string]::IsNullOrWhiteSpace($attribute) -or [string]::IsNullOrWhiteSpace([string]$rule.Value) -or [string]::IsNullOrWhiteSpace($target)){
+        throw 'Every mapping row must contain a non-empty Attribute, Value, and TargetOU.'
+    }
+    if($attribute -notin $allowedAttributes){throw "Attribute '$attribute' is not in the supported allow-list."}
+    Get-ADOrganizationalUnit -Identity $target -ErrorAction Stop | Out-Null
+}
+$properties=@('DistinguishedName') + @($rules.Attribute | ForEach-Object {([string]$_).Trim()} | Select-Object -Unique)
+$objects=Get-ADUser -LDAPFilter $Filter -SearchBase $SearchBase -Properties $properties -ErrorAction Stop
+foreach($object in $objects){
+    foreach($rule in $rules){
+        $attribute=([string]$rule.Attribute).Trim()
+        $value=$object.$attribute
+        if($null -ne $value -and [string]$value -eq [string]$rule.Value){
+            $target=([string]$rule.TargetOU).Trim()
+            $action="Move object to $target because $attribute equals '$($rule.Value)'"
+            if($TestOnly){Write-Log -Message "TestOnly: $action; object=$($object.DistinguishedName)" -Level INFO -ScriptName $scriptName}
+            elseif($PSCmdlet.ShouldProcess($object.DistinguishedName,$action)){
+                Move-ADObject -Identity $object.DistinguishedName -TargetPath $target -ErrorAction Stop
+                Write-Log -Message "Moved $($object.DistinguishedName) to $target." -Level INFO -ScriptName $scriptName
             }
+            break
         }
     }
 }
-
-Write-Log -Message "Completed $scriptName" -Level INFO -ScriptName $scriptName
+Write-Log -Message "Completed $scriptName." -Level INFO -ScriptName $scriptName

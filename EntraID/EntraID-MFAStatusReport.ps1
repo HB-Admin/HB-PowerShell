@@ -28,22 +28,22 @@ try {
     if (-not (Get-MgContext)) {
         Connect-MgGraph -Scopes 'Reports.Read.All' -NoWelcome
     }
-    Write-Log -Message 'Retrieving authentication-method registration details.' -ScriptName $scriptName
+    Write-Log -Message 'Retrieving authentication-method registration details.' -Level INFO -ScriptName $scriptName
     $records = Get-MgReportAuthenticationMethodUserRegistrationDetail -All |
         Select-Object Id, UserPrincipalName, UserDisplayName, IsMfaRegistered,
             IsMfaCapable, IsPasswordlessCapable, IsSsprRegistered,
             IsSsprEnabled, MethodsRegistered, LastUpdatedDateTime
 
     $directory = Split-Path -Parent $OutputPath
-    if (-not (Test-Path $directory)) { New-Item -Path $directory -ItemType Directory -Force | Out-Null }
+    if ($directory -and -not (Test-Path -LiteralPath $directory -PathType Container)) { New-Item -Path $directory -ItemType Directory -Force -ErrorAction Stop | Out-Null }
     $records | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
-    Write-Log -Message "Exported $(@($records).Count) records to $OutputPath." -ScriptName $scriptName
+    Write-Log -Message "Exported $(@($records).Count) records to $OutputPath." -Level INFO -ScriptName $scriptName
     Write-Output $records
 }
 catch {
     Write-Error "MFA registration report failed: $($_.Exception.Message)"
-    if (Get-Command Write-ErrorLog -ErrorAction SilentlyContinue) {
-        Write-ErrorLog -Message $_.Exception.Message -ScriptName $scriptName
+    if (Get-Command Write-Log -ErrorAction SilentlyContinue) {
+        Write-Log -Level ERROR -Message $_.Exception.Message -ScriptName $scriptName
     }
     throw
 }

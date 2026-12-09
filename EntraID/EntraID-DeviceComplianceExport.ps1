@@ -38,13 +38,13 @@ try {
         ManagedDeviceOwnerType,ManagementAgent,ComplianceState,IsEncrypted,
         LastSyncDateTime,EnrolledDateTime,AzureAdDeviceId
     $directory = Split-Path -Parent $OutputPath
-    if (-not (Test-Path $directory)) { New-Item -Path $directory -ItemType Directory -Force | Out-Null }
+    if ($directory -and -not (Test-Path -LiteralPath $directory -PathType Container)) { New-Item -Path $directory -ItemType Directory -Force -ErrorAction Stop | Out-Null }
     $report | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
-    Write-Log -Message "Exported $(@($report).Count) managed devices to $OutputPath." -ScriptName $scriptName
+    Write-Log -Message "Exported $(@($report).Count) managed devices to $OutputPath." -Level INFO -ScriptName $scriptName
     Write-Output $report
 }
 catch {
     Write-Error "Device compliance export failed: $($_.Exception.Message)"
-    if (Get-Command Write-ErrorLog -ErrorAction SilentlyContinue) { Write-ErrorLog -Message $_.Exception.Message -ScriptName $scriptName }
+    if (Get-Command Write-Log -ErrorAction SilentlyContinue) { Write-Log -Level ERROR -Message $_.Exception.Message -ScriptName $scriptName }
     throw
 }

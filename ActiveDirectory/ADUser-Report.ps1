@@ -42,7 +42,7 @@ param(
 )
 
 Import-Module ActiveDirectory -ErrorAction Stop
-$modulePath = Join-Path $PSScriptRoot '..\modules\Logging-Utility\Logging-Utility.psm1'
+$modulePath = Join-Path $PSScriptRoot '..\Modules\Logging-Utility\Logging-Utility.psm1'
 if (Test-Path $modulePath) { Import-Module $modulePath -Force }
 $scriptName = 'AD-User-Report'
 Write-Log -Message "Starting $scriptName" -Level INFO -ScriptName $scriptName
@@ -55,19 +55,27 @@ try {
         $users = Get-ADUser -LDAPFilter $Filter -Properties $Attributes -ResultSetSize 0 -ErrorAction Stop
     }
 } catch {
-    Write-ErrorLog -Message "Failed to query AD users: $_" -ScriptName $scriptName
+    Write-Log -Level ERROR -Message "Failed to query AD users: $_" -ScriptName $scriptName
     throw
 }
 
 $report = $users | Select-Object $Attributes
 
 if ($OutputCsv) {
-    $report | Export-Csv -Path $OutputCsv -NoTypeInformation -Force
+    $directory = Split-Path -Parent $OutputCsv
+    if ($directory -and -not (Test-Path -LiteralPath $directory -PathType Container)) {
+        New-Item -Path $directory -ItemType Directory -Force -ErrorAction Stop | Out-Null
+    }
+    $report | Export-Csv -LiteralPath $OutputCsv -NoTypeInformation -Force -ErrorAction Stop
     Write-Log -Message "Exported CSV to $OutputCsv" -Level INFO -ScriptName $scriptName
 }
 
 if ($OutputJson) {
-    $report | ConvertTo-Json -Depth 5 | Out-File -FilePath $OutputJson -Encoding UTF8
+    $directory = Split-Path -Parent $OutputJson
+    if ($directory -and -not (Test-Path -LiteralPath $directory -PathType Container)) {
+        New-Item -Path $directory -ItemType Directory -Force -ErrorAction Stop | Out-Null
+    }
+    $report | ConvertTo-Json -Depth 5 | Out-File -FilePath $OutputJson -Encoding UTF8 -ErrorAction Stop
     Write-Log -Message "Exported JSON to $OutputJson" -Level INFO -ScriptName $scriptName
 }
 

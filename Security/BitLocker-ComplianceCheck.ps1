@@ -10,7 +10,7 @@
     .\BitLocker-ComplianceCheck.ps1 -OutputPath .\Reports\BitLocker.csv
 #>
 [CmdletBinding()]
-param([string]$OutputPath = (Join-Path $PSScriptRoot "..\Reports\BitLocker-$env:COMPUTERNAME-$(Get-Date -Format 'yyyyMMdd-HHmmss').csv'))
+param([string]$OutputPath = (Join-Path $PSScriptRoot "..\Reports\BitLocker-$env:COMPUTERNAME-$(Get-Date -Format 'yyyyMMdd-HHmmss').csv"))
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
@@ -35,7 +35,7 @@ try {
         }
     if ($OutputPath) {
         $dir=Split-Path -Parent $OutputPath
-        if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+        if ($dir -and -not (Test-Path -LiteralPath $dir -PathType Container)) { New-Item -ItemType Directory -Path $dir -Force -ErrorAction Stop | Out-Null }
         $report | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
     }
     $report

@@ -1,60 +1,44 @@
 <#
 .SYNOPSIS
-    Generates a Windows patch compliance report.
-
+    Generate a remote Windows patch and reboot-readiness report.
 .DESCRIPTION
-    Collects hotfix data, installation dates, pending reboot status,
-    and last Windows Update time for all servers in a provided list.
-
+    Uses PowerShell remoting to collect hotfix count, last successful Windows Update
+    installation timestamp, pending reboot indicators, and last boot time on each target.
+    Requires WinRM and permissions to query each computer.
 .PARAMETER ComputerList
-    TXT file containing server names.
-
+    Text file containing one computer name per line.
 .PARAMETER OutputCsv
-    Output CSV path.
-
-.EXAMPLE
-    .\Report-PatchCompliance.ps1 -ComputerList servers.txt -OutputCsv patches.csv
-
-.NOTES
-    Author  : HB-Admin
-    Created : 2025-02-19
-    Version : 1.0
+    Destination CSV path.
 #>
-
 [CmdletBinding()]
-param (
-    [Parameter(Mandatory)]
-    [string]$ComputerList,
-
-    [Parameter(Mandatory)]
-    [string]$OutputCsv
+param(
+    [Parameter(Mandatory)][ValidateScript({Test-Path $_ -PathType Leaf})][string]$ComputerList,
+    [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$OutputCsv
 )
-
-if (!(Test-Path $ComputerList)) {
-    throw "Computer list file not found."
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
+$servers=@(Get-Content -LiteralPath $ComputerList -ErrorAction Stop | ForEach-Object{$_.Trim()} | Where-Object{$_ -and -not $_.StartsWith('#')} | Select-Object -Unique)
+if(-not $servers.Count){throw 'Computer list contains no target names.'}
+$results=foreach($server in $servers){
+    Write-Information -MessageData "Processing $server..." -InformationAction Continue
+    try{
+        Invoke-Command -ComputerName $server -ErrorAction Stop -ScriptBlock {
+            $hotfixCount=@(Get-HotFix -ErrorAction Stop).Count
+            $wuPath='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\Results\Install'
+            $lastWU=$null
+            if(Test-Path $wuPath){$lastWU=(Get-ItemProperty -Path $wuPath -Name LastSuccessTime -ErrorAction SilentlyContinue).LastSuccessTime}
+            $pending=$false
+            $pendingPaths=@('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending','HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired')
+            foreach($key in $pendingPaths){if(Test-Path $key){$pending=$true}}
+            $sessionManager=Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name PendingFileRenameOperations -ErrorAction SilentlyContinue
+            if($sessionManager -and $sessionManager.PSObject.Properties['PendingFileRenameOperations'] -and $sessionManager.PendingFileRenameOperations){$pending=$true}
+            $lastBoot=(Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop).LastBootUpTime
+            [pscustomobject]@{ComputerName=$env:COMPUTERNAME;HotFixCount=$hotfixCount;LastWUDate=$lastWU;PendingReboot=$pending;LastBootTime=$lastBoot;Error=$null}
+        }
+    }catch{[pscustomobject]@{ComputerName=$server;HotFixCount=$null;LastWUDate=$null;PendingReboot=$null;LastBootTime=$null;Error=$_.Exception.Message}}
 }
-
-$servers = Get-Content $ComputerList
-$results = @()
-
-foreach ($server in $servers) {
-
-    Write-Host "Processing $server..."
-
-    $hotfixes = Get-HotFix -ComputerName $server -ErrorAction SilentlyContinue
-    $lastWU = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\Results\Install" -ErrorAction SilentlyContinue)."LastSuccessTime"
-
-    # Check reboot requirement
-    $pending = Test-Path "\\$server\c$\Windows\WinSxS\pending.xml"
-
-    $results += [PSCustomObject]@{
-        ComputerName = $server
-        HotFixCount  = $hotfixes.Count
-        LastWUDate   = $lastWU
-        PendingReboot = $pending
-        LastBootTime  = (Get-CimInstance -ClassName Win32_OperatingSystem -ComputerName $server).LastBootUpTime
-    }
-}
-
-$results | Export-Csv -Path $OutputCsv -NoTypeInformation
-Write-Host "Patch compliance report saved to $OutputCsv"
+$directory=Split-Path -Parent $OutputCsv
+if($directory -and -not(Test-Path $directory)){New-Item -ItemType Directory -Path $directory -Force|Out-Null}
+$results|Export-Csv -LiteralPath $OutputCsv -NoTypeInformation -Encoding UTF8 -ErrorAction Stop
+Write-Information -MessageData "Patch compliance report saved to $OutputCsv" -InformationAction Continue
+$results

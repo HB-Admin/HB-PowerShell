@@ -1,118 +1,73 @@
 <#
 .SYNOPSIS
-    HB-Admin Server Maintenance Script
-
+    Perform local server maintenance with preview and confirmation support.
 .DESCRIPTION
-    Performs disk cleanup, temp cleanup, Windows Update cache cleanup,
-    and provides logging. Designed to be safe for production servers.
-
-.NOTES
-    Author : HB-Admin
-    Version: 1.0
+    Reports disk usage, clears selected temporary/cache directories, and can optionally
+    clear event logs or reboot. Use -WhatIf to preview destructive actions.
 #>
-
-[CmdletBinding()]
-param(
-    [switch]$ClearEventLogs,
-    [switch]$RebootWhenDone
-)
-
-$BasePath   = "C:\HB-Automation"
-$LogPath    = Join-Path $BasePath "Logs"
-$LogFile    = Join-Path $LogPath ("Maintenance-" + (Get-Date -Format "yyyy-MM-dd_HH-mm") + ".log")
-
-
-# Ensure log folder exists
-if (!(Test-Path $LogPath)) {
-    New-Item -ItemType Directory -Path $LogPath -Force | Out-Null
-}
-
+[CmdletBinding(SupportsShouldProcess=$true,ConfirmImpact='High')]
+param([switch]$ClearEventLogs,[switch]$RebootWhenDone)
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
+$basePath='C:\HB-Automation'
+$logPath=Join-Path $basePath 'Logs'
+New-Item -ItemType Directory -Path $logPath -Force -ErrorAction Stop|Out-Null
+$logFile=Join-Path $logPath ('Maintenance-{0}.log' -f (Get-Date -Format 'yyyy-MM-dd_HH-mm'))
 function Write-Log {
     param([string]$Message)
-    $timestamp = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
-    $line = "$timestamp - $Message"
-    Add-Content -Path $LogFile -Value $line
-    Write-Host $line
+    $line="$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') - $Message"
+    Add-Content -LiteralPath $logFile -Value $line -ErrorAction Stop
+    Write-Information -MessageData $line -InformationAction Continue
 }
-
-Write-Log "===== HB Server Maintenance Script Started ====="
-
-
-# Disk Utilization
-Write-Log "Checking disk usage..."
-
-$drives = Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Used -gt 0 }
-foreach ($d in $drives) {
-    $pct = [math]::Round(($d.Used / ($d.Used + $d.Free)) * 100, 2)
-    Write-Log ("Drive {0}: Used {1} GB / {2} GB ({3}%)" -f $d.Name, `
-        [math]::Round($d.Used/1GB,2), `
-        [math]::Round(($d.Used+$d.Free)/1GB,2), $pct)
+Write-Log '===== HB Server Maintenance Started ====='
+foreach($drive in (Get-PSDrive -PSProvider FileSystem|Where-Object{$_.Used -gt 0})){
+    $total=$drive.Used+$drive.Free
+    if($total -gt 0){
+        $percent=[math]::Round(($drive.Used/$total)*100,2)
+        Write-Log ("Drive {0}: used {1} GB / {2} GB ({3}%)" -f $drive.Name,[math]::Round($drive.Used/1GB,2),[math]::Round($total/1GB,2),$percent)
+    }
 }
-
-
-# Temp Cleanup
-Write-Log "Cleaning Windows temp directories..."
-
-$tempPaths = @(
-    "$env:TEMP",
-    "C:\Windows\Temp",
-    "C:\Windows\Prefetch",
-    "C:\ProgramData\Microsoft\Windows\WER\ReportQueue"
-)
-
-foreach ($path in $tempPaths) {
-    if (Test-Path $path) {
-        try {
-            Write-Log "Cleaning $path..."
-            Get-ChildItem -Path $path -Recurse -Force -ErrorAction SilentlyContinue |
-                Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-        }
-        catch {
-            Write-Log "Failed to clean $path : $_"
+$tempPaths=@($env:TEMP,'C:\Windows\Temp','C:\ProgramData\Microsoft\Windows\WER\ReportQueue')
+foreach($path in $tempPaths){
+    if($path -and (Test-Path -LiteralPath $path -PathType Container)){
+        foreach($item in (Get-ChildItem -LiteralPath $path -Force -ErrorAction Stop)){
+            if($PSCmdlet.ShouldProcess($item.FullName,'Remove temporary item')){
+                Remove-Item -LiteralPath $item.FullName -Recurse -Force -ErrorAction Stop
+            }
         }
     }
 }
-
-
-# Windows Update Cache Cleanup
-Write-Log "Cleaning Windows Update cache..."
-
-try {
-    Stop-Service wuauserv -Force -ErrorAction SilentlyContinue
-    Stop-Service bits -Force -ErrorAction SilentlyContinue
-
-    Remove-Item "C:\Windows\SoftwareDistribution\Download\*" -Recurse -Force -ErrorAction SilentlyContinue
-
-    Start-Service bits -ErrorAction SilentlyContinue
-    Start-Service wuauserv -ErrorAction SilentlyContinue
-}
-catch {
-    Write-Log "Windows Update cleanup failed: $_"
-}
-
-
-# Optional: Clear Event Logs
-if ($ClearEventLogs) {
-    Write-Log "Clearing Windows Event Logs..."
-
-    wevtutil el | ForEach-Object {
-        try {
-            wevtutil cl $_
-            Write-Log "Cleared event log: $_"
+$updateCache='C:\Windows\SoftwareDistribution\Download'
+if((Test-Path -LiteralPath $updateCache -PathType Container) -and $PSCmdlet.ShouldProcess($updateCache,'Clear Windows Update download cache')){
+    $stopped=@()
+    try {
+        foreach($serviceName in 'wuauserv','bits'){
+            $service=Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+            if($service -and $service.Status -eq 'Running'){
+                Stop-Service -Name $serviceName -Force -ErrorAction Stop
+                $stopped+=$serviceName
+            }
         }
-        catch {
-            Write-Log "Failed to clear event log $_"
+        Get-ChildItem -LiteralPath $updateCache -Force -ErrorAction Stop |
+            Remove-Item -Recurse -Force -ErrorAction Stop
+    } finally {
+        foreach($serviceName in $stopped){
+            try { Start-Service -Name $serviceName -ErrorAction Stop }
+            catch { Write-Warning "Could not restart service '$serviceName': $($_.Exception.Message)" }
         }
     }
-} else {
-    Write-Log "Event log clearing skipped."
 }
-
-
-# Reboot (Optional)
-if ($RebootWhenDone) {
-    Write-Log "Reboot requested. System will restart in 1 minute."
-    Shutdown.exe /r /t 60 /c "HB-Automation scheduled maintenance reboot"
+if($ClearEventLogs){
+    foreach($eventLog in (wevtutil.exe el)){
+        if($PSCmdlet.ShouldProcess($eventLog,'Clear Windows Event Log')){
+            & wevtutil.exe cl $eventLog
+            if($LASTEXITCODE -ne 0){throw "Failed to clear event log '$eventLog' (exit code $LASTEXITCODE)."}
+            Write-Log "Cleared event log: $eventLog"
+        }
+    }
 }
-
-Write-Log "===== Maintenance Script Complete ====="
+if($RebootWhenDone -and $PSCmdlet.ShouldProcess($env:COMPUTERNAME,'Schedule reboot in 60 seconds')){
+    & shutdown.exe /r /t 60 /c 'HB-Automation scheduled maintenance reboot'
+    if($LASTEXITCODE -ne 0){throw "Failed to schedule reboot (exit code $LASTEXITCODE)."}
+}
+Write-Log '===== HB Server Maintenance Complete ====='
