@@ -21,7 +21,7 @@ Run the same checks locally from the repository root:
 Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser
 Install-Module PSScriptAnalyzer -RequiredVersion 1.24.0 -Scope CurrentUser
 Invoke-Pester -Path ./Tests -Output Detailed
-Invoke-ScriptAnalyzer -Path . -Recurse -Severity Error, Warning
+Invoke-ScriptAnalyzer -Path . -Recurse -Settings .PSScriptAnalyzerSettings.psd1
 ```
 
 These are static validation checks. They do not connect to Microsoft Graph, Intune, Active Directory, remote computers, or other live services, and they do not prove that every operational workflow behaves correctly. Service-specific behavior should be covered by additional mocked Pester tests and controlled integration testing.
