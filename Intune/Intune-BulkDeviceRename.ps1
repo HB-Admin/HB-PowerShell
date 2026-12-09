@@ -2,11 +2,11 @@
 .SYNOPSIS
     Rename Intune-managed Windows devices using a CSV mapping.
 .DESCRIPTION
-    Uses Microsoft Graph to update managed device names. The CSV must contain DeviceId
-    (Intune managedDevice ID) and NewName. Use -WhatIf to preview. Requires
-    Microsoft.Graph.DeviceManagement and DeviceManagementManagedDevices.ReadWrite.All.
+    Calls the Microsoft Graph beta setDeviceName action for each managed device.
+    The action requires DeviceManagementManagedDevices.PrivilegedOperations.All.
+    Beta APIs can change; validate against a pilot device before broad use.
 .PARAMETER CsvPath
-    CSV containing DeviceId and NewName columns.
+    CSV containing DeviceId (Intune managedDevice ID) and NewName columns.
 .EXAMPLE
     .\Intune-BulkDeviceRename.ps1 -CsvPath .\rename.csv -WhatIf
 #>
@@ -15,19 +15,40 @@ param([Parameter(Mandatory)][ValidateScript({Test-Path $_ -PathType Leaf})][stri
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 try{
-    Import-Module Microsoft.Graph.DeviceManagement -ErrorAction Stop
-    if(-not(Get-MgContext)){Connect-MgGraph -Scopes 'DeviceManagementManagedDevices.ReadWrite.All' -NoWelcome}
-    $rows=@(Import-Csv -Path $CsvPath)
+    Import-Module Microsoft.Graph.Authentication -ErrorAction Stop
+    if(-not (Get-MgContext)){
+        Connect-MgGraph -Scopes 'DeviceManagementManagedDevices.PrivilegedOperations.All' -NoWelcome
+    }
+    $context=Get-MgContext
+    if('DeviceManagementManagedDevices.PrivilegedOperations.All' -notin $context.Scopes){
+        throw 'The current Graph session lacks DeviceManagementManagedDevices.PrivilegedOperations.All. Reconnect with the required scope.'
+    }
+    $rows=@(Import-Csv -Path $CsvPath -ErrorAction Stop)
     if(-not $rows.Count){throw 'CSV contains no rows.'}
     foreach($column in 'DeviceId','NewName'){
         if($column -notin $rows[0].PSObject.Properties.Name){throw "CSV is missing required column '$column'."}
     }
     foreach($row in $rows){
-        if([string]::IsNullOrWhiteSpace($row.DeviceId) -or [string]::IsNullOrWhiteSpace($row.NewName)){Write-Warning 'Skipping row with missing DeviceId or NewName.';continue}
-        if($row.NewName.Length -gt 15){Write-Warning "Skipping '$($row.NewName)': Windows computer names must be 15 characters or fewer.";continue}
-        if($PSCmdlet.ShouldProcess($row.DeviceId,"Rename managed device to '$($row.NewName)'")){
-            try{Update-MgDeviceManagementManagedDevice -ManagedDeviceId $row.DeviceId -DeviceName $row.NewName -ErrorAction Stop;[pscustomobject]@{DeviceId=$row.DeviceId;NewName=$row.NewName;Success=$true;Error=$null}}
-            catch{[pscustomobject]@{DeviceId=$row.DeviceId;NewName=$row.NewName;Success=$false;Error=$_.Exception.Message}}
+        $deviceId=([string]$row.DeviceId).Trim()
+        $newName=([string]$row.NewName).Trim()
+        if([string]::IsNullOrWhiteSpace($deviceId) -or [string]::IsNullOrWhiteSpace($newName)){
+            Write-Warning 'Skipping row with missing DeviceId or NewName.';continue
+        }
+        if($newName.Length -gt 15 -or $newName -notmatch '^[A-Za-z0-9](?:[A-Za-z0-9-]{0,13}[A-Za-z0-9])?$'){
+            Write-Warning "Skipping '$newName': use a valid Windows computer name (1-15 letters, numbers, or internal hyphens).";continue
+        }
+        if($PSCmdlet.ShouldProcess($deviceId,"Set Intune device name to '$newName'")){
+            try{
+                $uri="https://graph.microsoft.com/beta/deviceManagement/managedDevices/$deviceId/setDeviceName"
+                $body=@{deviceName=$newName}
+                Invoke-MgGraphRequest -Method POST -Uri $uri -Body $body -ContentType 'application/json' -ErrorAction Stop | Out-Null
+                [pscustomobject]@{DeviceId=$deviceId;NewName=$newName;Success=$true;Error=$null}
+            }catch{
+                [pscustomobject]@{DeviceId=$deviceId;NewName=$newName;Success=$false;Error=$_.Exception.Message}
+            }
         }
     }
-}catch{Write-Error "Bulk device rename failed: $($_.Exception.Message)";throw}
+}catch{
+    Write-Error "Bulk device rename failed: $($_.Exception.Message)"
+    throw
+}
