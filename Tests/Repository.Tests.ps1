@@ -274,3 +274,19 @@ Describe 'Privileged script safety contracts' {
         $scriptContent | Should -Match 'throw "CSV contains duplicate target device name'
     }
 }
+
+
+Describe 'Report output path handling' {
+    It 'guards optional parent-directory creation when a filename has no directory component' {
+        foreach ($relativePath in @(
+            'EntraID/EntraID-DeviceComplianceExport.ps1',
+            'EntraID/EntraID-GroupAuditReport.ps1',
+            'EntraID/EntraID-MFAStatusReport.ps1',
+            'Security/BitLocker-ComplianceCheck.ps1',
+            'Security/TLS-ProtocolAudit.ps1'
+        )) {
+            $content = Get-Content -LiteralPath (Join-Path $script:repositoryRoot $relativePath) -Raw
+            $content | Should -Match '\$directory -and|\$dir -and'
+        }
+    }
+}
