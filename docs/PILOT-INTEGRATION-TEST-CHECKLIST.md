@@ -57,7 +57,7 @@ Use test-only users, groups, and devices. Consent only to the documented minimum
 |---|---|---|
 | `EntraID-BulkUserCreation.ps1` | Create a single synthetic test user, then test duplicate and invalid input. | Correct tenant is targeted; required fields are validated; password handling follows secure input; partial failures are visible; no unintended license/group assignment. |
 | `EntraID-DeviceComplianceExport.ps1` | Export a small known set of test devices. | Device IDs, compliance state, timestamps, and pagination match Graph for the pilot sample. |
-| `EntraID-GroupAuditReport.ps1` | Compare direct and transitive group membership for test groups. | Membership semantics are explicit and match Graph; pagination and authorization failures are handled. |
+| `EntraID-GroupAuditReport.ps1` | Compare direct membership for test groups; verify nested/transitive membership is intentionally not expanded. | Exported rows represent direct members only; pagination and authorization failures are handled. |
 | `EntraID-MFAStatusReport.ps1` | Compare report output with authentication-method registration for test users. | Report labels accurately describe the Graph data returned; missing/unsupported methods are not misreported as compliant. |
 
 - [ ] Confirm tenant ID and signed-in identity before any write operation.
@@ -129,7 +129,7 @@ Use VM snapshots and test data. Run previews first. These tests can stop service
 | BitLocker | Compare status against manage-bde/MDM for test devices. | Encryption and protection status are not conflated; recovery keys are never exported to logs. |
 | Defender | Compare service, platform, signature, and protection state with Windows Security/Defender cmdlets. | Stale signatures and disabled protection are visible; no remediation unless explicitly documented. |
 | Firewall audit | Compare exported rules with Windows Defender Firewall policy. | Enabled/disabled, direction, profile, and action are correctly represented. |
-| Local admin removal | Use a disposable local group and test account only. | The script preserves break-glass and required service accounts; removal is previewed and approved; recovery access is confirmed. |
+| Local admin removal | Use a disposable local group and test account only. | The script protects built-in identities and the current process token's user/group SIDs; the operator independently verifies break-glass and required service accounts are not selected; removal is previewed and approved; recovery access is confirmed. |
 | TLS audit | Inspect protocol configuration read-only. | Report differentiates OS configuration from negotiated protocol state; no protocol settings are changed. |
 
 ## 9. Rollback and evidence
