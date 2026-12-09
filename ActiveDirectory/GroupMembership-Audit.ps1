@@ -37,6 +37,7 @@ param(
     [string[]] $Group,
     [string] $InputCsv,
     [string] $OutputPath = ".\Reports",
+    [ValidateSet('CSV','JSON')][string]$OutputFormat = 'CSV',
     [switch] $Recurse
 )
 
@@ -85,7 +86,13 @@ foreach ($g in $Group) {
         }
 
         $csvPath = Join-Path $OutputPath ("GroupMembers_{0}_{1}.csv" -f ($g -replace '[\\/:*?"<>|]','_'), (Get-Date -Format yyyyMMddHHmmss))
-        $output | Export-Csv -Path $csvPath -NoTypeInformation -Force
+        if ($OutputFormat -eq 'CSV') {
+            $output | Export-Csv -LiteralPath $csvPath -NoTypeInformation -Force -ErrorAction Stop
+        } else {
+            $jsonPath = [IO.Path]::ChangeExtension($csvPath, '.json')
+            $output | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $jsonPath -Encoding UTF8 -ErrorAction Stop
+            $csvPath = $jsonPath
+        }
         Write-Log -Message "Exported members for $g to $csvPath" -Level INFO -ScriptName $scriptName
     } catch {
         Write-ErrorLog -Message "Failed to audit group ${g}: $_" -ScriptName $scriptName
