@@ -1,168 +1,87 @@
 <#
 .SYNOPSIS
-    Generates a comprehensive report of Microsoft Endpoint Configuration Manager (ConfigMgr / SCCM)
-    application and package deployment status across the site.  
-    This script queries WMI directly (root\SMS\site_<SiteCode>) to extract deployment information
-    including targeted collections, success/failure counts, pending devices, and deployment state.
-    
-    The script is fully self-contained, requires no external modules, and outputs both
-    screen-friendly and CSV-formatted reports suitable for auditing, management review, or automation.
-    
-    The report includes:
-        • Deployment Name
-        • Deployment Type (Application / Package)
-        • Target Collection
-        • Success / Error / In Progress / Unknown Counts
-        • Deployment Status Messages
-
+    Export Configuration Manager deployment summary counts for the site.
 .DESCRIPTION
-    This script connects to the SCCM site server WMI namespace (root\SMS\site_<SiteCode>)
-    and retrieves deployment information from the following classes:
-        • SMS_DeploymentInfo
-        • SMS_DeploymentSummary
-        • SMS_Application
-        • SMS_Package
-        • SMS_Collection
-    
-    Output is written to:
-        • CSV file in C:\HB-Powershell\Reports (default)
-        • Log file in C:\HB-Powershell\Logs
-
-.PARAMETER SiteServer
-    SCCM Primary Site Server. Defaults to local computer.
-
+    Reads SMS_DeploymentInfo and SMS_DeploymentSummary from the SMS Provider.
+    Uses documented deployment names, collection names, feature types, and summary
+    count properties. The report is read-only and requires SMS Provider read access.
 .PARAMETER SiteCode
-    Three-letter SCCM Site Code (Required).
-
+    Three-character Configuration Manager site code.
+.PARAMETER SiteServer
+    SMS Provider server. Defaults to the local computer.
 .PARAMETER OutputPath
-    Folder path where the CSV report is saved. Defaults to C:\HB-Powershell\Reports
-
-.EXAMPLE
-    Report-DeploymentStatus.ps1 -SiteCode LAB
-
-.EXAMPLE
-    Report-DeploymentStatus.ps1 -SiteServer CM01 -SiteCode P01 -OutputPath "D:\Reports"
-
-.EXAMPLE
-    .\Report-DeploymentStatus.ps1 -SiteCode CAS
-
-.NOTES
-    Author: Harman Badesha
-    Date:   2025-11-20
-    Version: 1.0
+    Destination folder for the CSV report.
 #>
-
+[CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)]
-    [string]$SiteCode,
-
-    [string]$SiteServer = $env:COMPUTERNAME,
-
-    [string]$OutputPath = "C:\HB-Powershell\Reports"
+    [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9]{3}$')][string]$SiteCode,
+    [ValidateNotNullOrEmpty()][string]$SiteServer=$env:COMPUTERNAME,
+    [ValidateNotNullOrEmpty()][string]$OutputPath='C:\HB-Powershell\Reports'
 )
-
-# ================================
-#   LOGGING INITIALIZATION
-# ================================
-
-$LogPath = "C:\HB-Powershell\Logs"
-if (-not (Test-Path $LogPath)) { New-Item -Path $LogPath -ItemType Directory -Force | Out-Null }
-if (-not (Test-Path $OutputPath)) { New-Item -Path $OutputPath -ItemType Directory -Force | Out-Null }
-
-$LogFile = Join-Path $LogPath "Report-DeploymentStatus_$(Get-Date -Format 'yyyyMMdd_HHmmss').log"
-
-function Write-Log {
-    param([string]$Message)
-    Add-Content -Path $LogFile -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')`t$Message"
-}
-
-Write-Log "===== Starting Report-DeploymentStatus.ps1 ====="
-Write-Log "SiteServer: $SiteServer | SiteCode: $SiteCode"
-
-# ================================
-#   WMI CONNECTION TEST
-# ================================
-
-$Namespace = "root\SMS\site_$SiteCode"
-
-try {
-    Get-WmiObject -Namespace $Namespace -Class SMS_ProviderLocation -ComputerName $SiteServer -ErrorAction Stop | Out-Null
-    Write-Log "WMI connection successful."
-}
-catch {
-    Write-Log "ERROR: Failed to connect to WMI namespace $Namespace"
-    throw "Unable to connect to SCCM WMI provider. Ensure permissions and connectivity."
-}
-
-# ================================
-#   RETRIEVE DEPLOYMENTS
-# ================================
-
-Write-Log "Retrieving deployment info…"
-
-# Get application deployments
-$AppDeployments = Get-WmiObject -Namespace $Namespace -Class SMS_DeploymentInfo -ComputerName $SiteServer | Where-Object {$_.PackageType -eq "Application"}
-
-# Get package deployments
-$PkgDeployments = Get-WmiObject -Namespace $Namespace -Class SMS_DeploymentInfo -ComputerName $SiteServer | Where-Object {$_.PackageType -eq "Package"}
-
-$AllDeployments = $AppDeployments + $PkgDeployments
-
-# Also get collections for lookup
-$Collections = Get-WmiObject -Namespace $Namespace -Class SMS_Collection -ComputerName $SiteServer
-
-Write-Log "Retrieved deployments and collections."
-
-# ================================
-#   CORRELATE DEPLOYMENT STATUS
-# ================================
-
-$Report = foreach ($dep in $AllDeployments) {
-
-    # Get collection name
-    $CollName = ($Collections | Where-Object { $_.CollectionID -eq $dep.CollectionID }).Name
-
-    # Retrieve deployment summary
-    $Summary = Get-WmiObject -Namespace $Namespace -Class SMS_DeploymentSummary -ComputerName $SiteServer | Where-Object { $_.DeploymentID -eq $dep.DeploymentID }
-
-    # Default counts
-    $SuccessCount = if ($Summary) { $Summary.SuccessCount } else { 0 }
-    $ErrorCount   = if ($Summary) { $Summary.ErrorCount } else { 0 }
-    $InProgress   = if ($Summary) { $Summary.InProgressCount } else { 0 }
-    $Unknown      = if ($Summary) { $Summary.UnknownCount } else { 0 }
-
-    # Create a custom object for the report
-    [PSCustomObject]@{
-        DeploymentName   = $dep.PackageName
-        DeploymentType   = $dep.PackageType
-        TargetCollection = $CollName
-        SuccessCount     = $SuccessCount
-        ErrorCount       = $ErrorCount
-        InProgressCount  = $InProgress
-        UnknownCount     = $Unknown
-        DeploymentID     = $dep.DeploymentID
-        LastUpdateTime   = $dep.LastEnforcementMessageTime
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
+$namespace="root\SMS\site_$SiteCode"
+$logPath='C:\HB-Powershell\Logs'
+foreach($folder in @($OutputPath,$logPath)){
+    if(-not(Test-Path -LiteralPath $folder -PathType Container)){
+        New-Item -Path $folder -ItemType Directory -Force -ErrorAction Stop|Out-Null
     }
 }
-
-Write-Log "Deployment correlation completed."
-
-# ================================
-#   EXPORT TO CSV
-# ================================
-
-$CsvFile = Join-Path $OutputPath "DeploymentStatusReport_$SiteCode_$(Get-Date -Format 'yyyyMMdd_HHmmss').csv"
-
-try {
-    $Report | Export-Csv -Path $CsvFile -NoTypeInformation -Force
-    Write-Log "CSV report saved to $CsvFile"
+$logFile=Join-Path $logPath ("Report-DeploymentStatus_{0}.log" -f (Get-Date -Format 'yyyyMMdd_HHmmss'))
+function Write-Log{
+    param([string]$Message)
+    Add-Content -LiteralPath $logFile -Value ("{0} | {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'),$Message) -ErrorAction Stop
 }
-catch {
-    Write-Log "ERROR writing CSV: $_"
-    throw "Failed to write report CSV."
+Write-Log "Starting deployment summary report. Provider=$SiteServer SiteCode=$SiteCode"
+try{
+    Get-CimInstance -Namespace $namespace -ClassName SMS_ProviderLocation -ComputerName $SiteServer -ErrorAction Stop|Out-Null
+    $deployments=@(Get-CimInstance -Namespace $namespace -ClassName SMS_DeploymentInfo -ComputerName $SiteServer -ErrorAction Stop)
+    $summaries=@(Get-CimInstance -Namespace $namespace -ClassName SMS_DeploymentSummary -ComputerName $SiteServer -ErrorAction Stop)
+    $summaryById=@{}
+    foreach($summary in $summaries){$summaryById[[string]$summary.DeploymentID]=$summary}
+    $report=foreach($deployment in $deployments){
+        $summary=$summaryById[[string]$deployment.DeploymentID]
+        $featureType=if($null -ne $summary){[int]$summary.FeatureType}else{$null}
+        $typeName=switch($featureType){
+            1 {'Application'}
+            2 {'Program'}
+            3 {'MobileProgram'}
+            4 {'Script'}
+            5 {'SoftwareUpdate'}
+            6 {'Baseline'}
+            7 {'TaskSequence'}
+            8 {'ContentDistribution'}
+            9 {'DistributionPointGroup'}
+            10 {'DistributionPointHealth'}
+            11 {'ConfigurationPolicy'}
+            28 {'AbstractConfigurationItem'}
+            default {'Unknown'}
+        }
+        [pscustomobject]@{
+            SiteServer=$SiteServer
+            SiteCode=$SiteCode
+            DeploymentName=if($deployment.DeploymentName){$deployment.DeploymentName}else{$deployment.TargetName}
+            TargetName=$deployment.TargetName
+            DeploymentType=$typeName
+            DeploymentID=$deployment.DeploymentID
+            TargetCollection=if($deployment.CollectionName){$deployment.CollectionName}else{$summary.CollectionName}
+            TargetedCount=if($null -ne $summary){$summary.NumberTargeted}else{$null}
+            SuccessCount=if($null -ne $summary){$summary.NumberSuccess}else{$null}
+            ErrorCount=if($null -ne $summary){$summary.NumberErrors}else{$null}
+            InProgressCount=if($null -ne $summary){$summary.NumberInProgress}else{$null}
+            UnknownCount=if($null -ne $summary){$summary.NumberUnknown}else{$null}
+            OtherCount=if($null -ne $summary){$summary.NumberOther}else{$null}
+            DeploymentTime=if($null -ne $summary){$summary.DeploymentTime}else{$null}
+            SummarizationTime=if($null -ne $summary){$summary.SummarizationTime}else{$null}
+            SummaryAvailable=($null -ne $summary)
+        }
+    }
+    $csvFile=Join-Path $OutputPath ("DeploymentStatusReport_{0}_{1}.csv" -f $SiteCode,(Get-Date -Format 'yyyyMMdd_HHmmss'))
+    $report|Export-Csv -LiteralPath $csvFile -NoTypeInformation -Encoding UTF8 -ErrorAction Stop
+    Write-Log "Report generated. DeploymentCount=$($deployments.Count) Output=$csvFile"
+    Write-Output $csvFile
+    $report
+}catch{
+    Write-Log "ERROR: $($_.Exception.Message)"
+    throw
 }
-
-Write-Log "===== Report-DeploymentStatus.ps1 completed successfully ====="
-
-Write-Output "Deployment Status Report generated successfully:"
-Write-Output $CsvFile
