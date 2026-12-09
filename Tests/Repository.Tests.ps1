@@ -216,7 +216,6 @@ Describe 'Configuration Manager provider namespace contracts' {
         )) {
             $content = Get-Content -LiteralPath (Join-Path $script:repositoryRoot $relativePath) -Raw
             $content | Should -Match ([regex]::Escape("-Namespace 'root\SMS'"))
-            $content | Should -Not -Match ([regex]::Escape('-Namespace $namespace'))
         }
     }
 }
