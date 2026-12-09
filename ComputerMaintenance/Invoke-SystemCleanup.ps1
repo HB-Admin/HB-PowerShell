@@ -34,7 +34,7 @@ $logFile=Join-Path $logFolder ("SystemCleanup_{0}.log" -f (Get-Date -Format 'yyy
 function Write-HBLog {
     param([string]$Level,[string]$Message)
     $line="{0} [{1}] {2}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'),$Level,$Message
-    Write-Host $line
+    Write-Information -MessageData $line -InformationAction Continue
     Add-Content -LiteralPath $logFile -Value $line
 }
 function Remove-Safely {
