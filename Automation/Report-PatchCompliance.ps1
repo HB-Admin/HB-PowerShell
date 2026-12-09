@@ -31,7 +31,7 @@ $results=foreach($server in $servers){
             $pendingPaths=@('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending','HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired')
             foreach($key in $pendingPaths){if(Test-Path $key){$pending=$true}}
             $sessionManager=Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name PendingFileRenameOperations -ErrorAction SilentlyContinue
-            if($sessionManager.PendingFileRenameOperations){$pending=$true}
+            if($sessionManager -and $sessionManager.PSObject.Properties['PendingFileRenameOperations'] -and $sessionManager.PendingFileRenameOperations){$pending=$true}
             $lastBoot=(Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop).LastBootUpTime
             [pscustomobject]@{ComputerName=$env:COMPUTERNAME;HotFixCount=$hotfixCount;LastWUDate=$lastWU;PendingReboot=$pending;LastBootTime=$lastBoot;Error=$null}
         }
