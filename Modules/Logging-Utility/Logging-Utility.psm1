@@ -4,7 +4,7 @@ function Get-LogFile {
         [ValidatePattern('^[A-Za-z0-9_-]+$')]
         [string]$Name = 'script'
     )
-    $rootPath = Join-Path (Split-Path -Parent $PSCommandPath) '..\..\Logs'
+    $rootPath = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($PSScriptRoot, '..', '..', 'Logs'))
     if (-not (Test-Path -LiteralPath $rootPath -PathType Container)) {
         New-Item -ItemType Directory -Path $rootPath -Force -ErrorAction Stop | Out-Null
     }
