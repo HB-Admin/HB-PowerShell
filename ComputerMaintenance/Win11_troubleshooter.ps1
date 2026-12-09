@@ -10,36 +10,54 @@
 param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
-$LogFile='C:\Windows11_Upgrade_Troubleshooting.log'
+$LogFile=Join-Path $env:windir ("Windows11_Upgrade_Troubleshooting_{0}.log" -f (Get-Date -Format 'yyyyMMdd_HHmmss'))
 function Write-Log {
     param([string]$Message)
     $line="{0} : {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'),$Message
-    Write-Output $line | Tee-Object -FilePath $LogFile -Append
+    Add-Content -LiteralPath $LogFile -Value $line -ErrorAction Stop
+    Write-Output $line
 }
 Write-Log 'Starting Windows 11 upgrade troubleshooting.'
-$upgradePath='C:\$WINDOWS.~BT'
+$upgradePath=Join-Path $env:SystemDrive '$WINDOWS.~BT'
 if(Test-Path -LiteralPath $upgradePath){
     if($PSCmdlet.ShouldProcess($upgradePath,'Grant SYSTEM full control recursively')){
         & icacls.exe $upgradePath /grant 'SYSTEM:(OI)(CI)F' /T | Out-Null
-        if($LASTEXITCODE -ne 0){Write-Warning "icacls returned exit code $LASTEXITCODE."}
-        else{Write-Log "Updated SYSTEM permissions on $upgradePath."}
+        if($LASTEXITCODE -ne 0){throw "icacls failed with exit code $LASTEXITCODE."}
+        Write-Log "Updated SYSTEM permissions on $upgradePath."
     }
 }else{Write-Log "Upgrade folder not found: $upgradePath"}
-$serviceNames='wuauserv','cryptSvc','bits','msiserver'
-if($PSCmdlet.ShouldProcess('Windows Update services and cache','Stop services, rename update caches, and restart services')){
-    foreach($service in $serviceNames){Stop-Service -Name $service -Force -ErrorAction SilentlyContinue}
-    foreach($item in @(
-        @{Path='C:\Windows\SoftwareDistribution';NewName='SoftwareDistribution.HB-Old'},
-        @{Path='C:\Windows\System32\catroot2';NewName='catroot2.HB-Old'}
-    )){
-        if(Test-Path -LiteralPath $item.Path){
-            $target=Join-Path (Split-Path -Parent $item.Path) $item.NewName
-            if(-not (Test-Path -LiteralPath $target)){Rename-Item -LiteralPath $item.Path -NewName $item.NewName -ErrorAction Stop}
-            else{Write-Warning "Skipped rename because backup already exists: $target"}
+
+if($PSCmdlet.ShouldProcess('Windows Update services and cache','Stop services, rename update caches, and restart previously running services')){
+    $serviceNames='wuauserv','cryptSvc','bits','msiserver'
+    $runningServices=@()
+    foreach($serviceName in $serviceNames){
+        $service=Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+        if($service -and $service.Status -eq 'Running'){
+            Stop-Service -Name $serviceName -Force -ErrorAction Stop
+            $runningServices+=$serviceName
         }
     }
-    foreach($service in $serviceNames){Start-Service -Name $service -ErrorAction SilentlyContinue}
-    Write-Log 'Windows Update component reset completed.'
+    try {
+        foreach($item in @(
+            @{Path=(Join-Path $env:windir 'SoftwareDistribution');NewName='SoftwareDistribution.HB-Old'},
+            @{Path=(Join-Path $env:windir 'System32\catroot2');NewName='catroot2.HB-Old'}
+        )){
+            if(Test-Path -LiteralPath $item.Path){
+                $target=Join-Path (Split-Path -Parent $item.Path) $item.NewName
+                if(-not (Test-Path -LiteralPath $target)){
+                    Rename-Item -LiteralPath $item.Path -NewName $item.NewName -ErrorAction Stop
+                } else {
+                    Write-Warning "Skipped rename because backup already exists: $target"
+                }
+            }
+        }
+        Write-Log 'Windows Update component cache reset completed.'
+    } finally {
+        foreach($serviceName in $runningServices){
+            try { Start-Service -Name $serviceName -ErrorAction Stop }
+            catch { Write-Warning "Could not restart service '$serviceName': $($_.Exception.Message)" }
+        }
+    }
 }
 if($PSCmdlet.ShouldProcess('Windows component store','Run DISM health checks and RestoreHealth')){
     foreach($argument in @('/CheckHealth','/ScanHealth','/RestoreHealth')){
@@ -53,10 +71,10 @@ if($PSCmdlet.ShouldProcess('Windows system files','Run SFC /scannow')){
     if($LASTEXITCODE -notin 0,1){throw "SFC failed with exit code $LASTEXITCODE."}
     Write-Log "SFC completed with exit code $LASTEXITCODE."
 }
-$clientSetup='C:\Windows\ccmsetup\ccmsetup.exe'
+$clientSetup=Join-Path $env:windir 'ccmsetup\ccmsetup.exe'
 if(Test-Path -LiteralPath $clientSetup){
     if($PSCmdlet.ShouldProcess('Configuration Manager client','Run ccmsetup.exe /repair')){
-        $process=Start-Process -FilePath $clientSetup -ArgumentList '/repair' -Wait -PassThru -NoNewWindow
+        $process=Start-Process -FilePath $clientSetup -ArgumentList '/repair' -Wait -PassThru -NoNewWindow -ErrorAction Stop
         if($process.ExitCode -ne 0){throw "ConfigMgr client repair failed with exit code $($process.ExitCode)."}
         Write-Log 'ConfigMgr client repair completed successfully.'
     }
