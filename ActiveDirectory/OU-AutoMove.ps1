@@ -10,7 +10,7 @@
 param(
     [Parameter(Mandatory)][ValidateScript({Test-Path -LiteralPath $_ -PathType Leaf})][string]$RulesCsv,
     [switch]$TestOnly,
-    [ValidateNotNullOrEmpty()][string]$Filter='(objectCategory=person)(objectClass=user)'
+    [ValidateNotNullOrEmpty()][string]$Filter='(&(objectCategory=person)(objectClass=user))'
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
