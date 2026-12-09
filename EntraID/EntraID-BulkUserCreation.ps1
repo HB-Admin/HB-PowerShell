@@ -65,7 +65,7 @@ try{
             Write-Log -Message "Created user $upn (Id=$($created.Id))." -Level INFO -ScriptName $scriptName
         }catch{
             Write-Error ("Failed to create {0}: {1}" -f $upn,$_.Exception.Message)
-            if(Get-Command Write-ErrorLog -ErrorAction SilentlyContinue){Write-ErrorLog -Message ("Failed to create {0}: {1}" -f $upn,$_.Exception.Message) -ScriptName $scriptName}
+            if(Get-Command Write-ErrorLog -ErrorAction SilentlyContinue){Write-Log -Level ERROR -Message ("Failed to create {0}: {1}" -f $upn,$_.Exception.Message) -ScriptName $scriptName}
         }finally{
             $passwordText=$null
             $securePassword=$null
@@ -74,6 +74,6 @@ try{
     }
 }catch{
     Write-Error "Bulk provisioning failed: $($_.Exception.Message)"
-    if(Get-Command Write-ErrorLog -ErrorAction SilentlyContinue){Write-ErrorLog -Message $_.Exception.Message -ScriptName $scriptName}
+    if(Get-Command Write-ErrorLog -ErrorAction SilentlyContinue){Write-Log -Level ERROR -Message $_.Exception.Message -ScriptName $scriptName}
     throw
 }
