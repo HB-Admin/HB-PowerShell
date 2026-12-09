@@ -14,7 +14,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$OutputPath=(Join-Path $PSScriptRoot '..\Reports\Intune-AppInstallStatus-{0}.csv' -f (Get-Date -Format 'yyyyMMdd-HHmmss')),
+    [string]$OutputPath=(Join-Path (Join-Path $PSScriptRoot '..\Reports') ("Intune-AppInstallStatus-{0}.csv" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))),
     [string]$AppId
 )
 Set-StrictMode -Version Latest
