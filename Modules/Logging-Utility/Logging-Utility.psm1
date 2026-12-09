@@ -20,7 +20,7 @@ function Write-Log {
     }
     $logFile = Get-LogFile -Name $ScriptName
     $entry | ConvertTo-Json -Depth 3 | Out-File -FilePath $logFile -Append -Encoding UTF8
-    if ($Level -eq "ERROR") { Write-Host "ERROR: $Message" -ForegroundColor Red } else { Write-Host "$Level: $Message" }
+    if ($Level -eq "ERROR") { Write-Host "ERROR: $Message" -ForegroundColor Red } else { Write-Host "${Level}: $Message" }
 }
 
 function Write-ErrorLog {
