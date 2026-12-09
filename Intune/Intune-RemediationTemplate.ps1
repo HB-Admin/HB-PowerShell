@@ -14,7 +14,7 @@ param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $serviceName='wuauserv' # TODO: Set the service to monitor.
-$desiredStartupType='Manual' # TODO: Set Automatic, Manual, or Disabled.
+$desiredStartupType='Manual' # Win32_Service.StartMode values: Auto, Manual, Disabled.
 try{
     $service=Get-CimInstance -ClassName Win32_Service -Filter "Name='$serviceName'" -ErrorAction Stop
     if(-not $service){Write-Output "Non-compliant: service '$serviceName' was not found.";exit 1}
