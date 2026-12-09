@@ -46,7 +46,7 @@ $modulePath = Join-Path $PSScriptRoot '..\Modules\Logging-Utility\Logging-Utilit
 if (Test-Path $modulePath) { Import-Module $modulePath -Force }
 
 $scriptName = 'GroupMembership-Audit'
-Write-HBLog -Message "Starting $scriptName" -Level INFO -ScriptName $scriptName
+Write-Log -Message "Starting $scriptName" -Level INFO -ScriptName $scriptName
 
 # Ensure output path exists
 if (-not (Test-Path $OutputPath)) { New-Item -Path $OutputPath -ItemType Directory -Force | Out-Null }
@@ -72,7 +72,7 @@ if (-not $Group -or $Group.Count -eq 0) {
 }
 
 foreach ($g in $Group) {
-    Write-HBLog -Message "Auditing group $g" -Level INFO -ScriptName $scriptName
+    Write-Log -Message "Auditing group $g" -Level INFO -ScriptName $scriptName
     try {
         $members = @(Get-ADGroupMember -Identity $g -Recursive:$Recurse -ErrorAction Stop)
         $output = $members | ForEach-Object {
@@ -93,10 +93,10 @@ foreach ($g in $Group) {
             $output | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $jsonPath -Encoding UTF8 -ErrorAction Stop
             $csvPath = $jsonPath
         }
-        Write-HBLog -Message "Exported members for $g to $csvPath" -Level INFO -ScriptName $scriptName
+        Write-Log -Message "Exported members for $g to $csvPath" -Level INFO -ScriptName $scriptName
     } catch {
         Write-ErrorLog -Message "Failed to audit group ${g}: $_" -ScriptName $scriptName
     }
 }
 
-Write-HBLog -Message "Completed $scriptName" -Level INFO -ScriptName $scriptName
+Write-Log -Message "Completed $scriptName" -Level INFO -ScriptName $scriptName
