@@ -31,17 +31,16 @@ $results=foreach($computer in $ComputerName){
     try{
         $session=New-PSSession -ComputerName $computer -ErrorAction Stop
         $remoteDir='C:\ProgramData\HB-Admin\Maintenance'
-        Invoke-Command -Session $session -ScriptBlock {param($p)New-Item -Path $p -ItemType Directory -Force|Out-Null} -ArgumentList $remoteDir
+        Invoke-Command -Session $session -ScriptBlock {New-Item -Path $using:remoteDir -ItemType Directory -Force -ErrorAction Stop|Out-Null}
         $remoteScript=Join-Path $remoteDir ([IO.Path]::GetFileName($source))
         Copy-Item -Path $source -Destination $remoteScript -ToSession $session -Force
         Invoke-Command -Session $session -ScriptBlock {
-            param($name,$script,$time)
-            $quotedScript='"'+$script+'"'
+            $quotedScript='"'+$using:remoteScript+'"'
             $action=New-ScheduledTaskAction -Execute 'PowerShell.exe' -Argument ('-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File '+$quotedScript)
-            $trigger=New-ScheduledTaskTrigger -Daily -At ([datetime]::ParseExact($time,'HH:mm',$null))
+            $trigger=New-ScheduledTaskTrigger -Daily -At ([datetime]::ParseExact($using:At,'HH:mm',$null))
             $principal=New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
-            Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Principal $principal -Force -ErrorAction Stop|Out-Null
-        } -ArgumentList $TaskName,$remoteScript,$At
+            Register-ScheduledTask -TaskName $using:TaskName -Action $action -Trigger $trigger -Principal $principal -Force -ErrorAction Stop|Out-Null
+        }
         [pscustomobject]@{ComputerName=$computer;Success=$true;TaskName=$TaskName;RemoteScript=$remoteScript;Error=$null}
     }catch{[pscustomobject]@{ComputerName=$computer;Success=$false;TaskName=$TaskName;RemoteScript=$null;Error=$_.Exception.Message}}
     finally{if($session){Remove-PSSession $session}}
