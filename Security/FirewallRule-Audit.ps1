@@ -10,7 +10,7 @@
     .\FirewallRule-Audit.ps1 -OutputPath .\Reports\FirewallRules.csv
 #>
 [CmdletBinding()]
-param([string]$OutputPath=(Join-Path $PSScriptRoot "..\Reports\FirewallRules-$env:COMPUTERNAME-$(Get-Date -Format 'yyyyMMdd-HHmmss').csv'))
+param([string]$OutputPath=(Join-Path $PSScriptRoot "..\Reports\FirewallRules-$env:COMPUTERNAME-$(Get-Date -Format 'yyyyMMdd-HHmmss').csv"))
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 try{
