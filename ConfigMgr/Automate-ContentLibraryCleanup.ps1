@@ -14,7 +14,7 @@ param(
     [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$LogPath,
     [string]$PrimarySiteServer,
     [ValidatePattern('^[A-Za-z0-9]{3}$')][string]$SiteCode,
-    [string]$TaskUser='SYSTEM',
+    [ValidateSet('SYSTEM','LOCAL SERVICE','NETWORK SERVICE')][string]$TaskUser='SYSTEM',
     [string]$TaskName='ConfigMgr Content Library Cleanup',
     [switch]$Delete
 )
