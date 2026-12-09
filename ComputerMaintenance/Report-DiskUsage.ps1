@@ -63,5 +63,5 @@ if ($OutputPath) {
         $report | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -ErrorAction Stop
     }
 
-    Write-Host "Report saved to $OutputPath" -ForegroundColor Green
+    Write-Information -MessageData "Report saved to $OutputPath" -InformationAction Continue
 }
