@@ -3,6 +3,7 @@
     Move AD user objects to OUs based on explicit attribute rules.
 .DESCRIPTION
     Rules CSV columns: Attribute,Value,TargetOU. The first matching rule wins.
+    SearchBase is mandatory so moves are limited to an explicitly approved OU.
     Use -TestOnly or -WhatIf to preview. No example domain or target OU is assumed.
     Requires the ActiveDirectory module and appropriate move permissions.
 #>
