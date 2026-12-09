@@ -45,7 +45,7 @@ Import-Module ActiveDirectory -ErrorAction Stop
 $modulePath = Join-Path $PSScriptRoot '..\Modules\Logging-Utility\Logging-Utility.psm1'
 if (Test-Path $modulePath) { Import-Module $modulePath -Force }
 $scriptName = 'AD-User-Report'
-Write-HBLog -Message "Starting $scriptName" -Level INFO -ScriptName $scriptName
+Write-Log -Message "Starting $scriptName" -Level INFO -ScriptName $scriptName
 
 # Get users
 try {
@@ -67,7 +67,7 @@ if ($OutputCsv) {
         New-Item -Path $directory -ItemType Directory -Force -ErrorAction Stop | Out-Null
     }
     $report | Export-Csv -LiteralPath $OutputCsv -NoTypeInformation -Force -ErrorAction Stop
-    Write-HBLog -Message "Exported CSV to $OutputCsv" -Level INFO -ScriptName $scriptName
+    Write-Log -Message "Exported CSV to $OutputCsv" -Level INFO -ScriptName $scriptName
 }
 
 if ($OutputJson) {
@@ -76,7 +76,7 @@ if ($OutputJson) {
         New-Item -Path $directory -ItemType Directory -Force -ErrorAction Stop | Out-Null
     }
     $report | ConvertTo-Json -Depth 5 | Out-File -FilePath $OutputJson -Encoding UTF8 -ErrorAction Stop
-    Write-HBLog -Message "Exported JSON to $OutputJson" -Level INFO -ScriptName $scriptName
+    Write-Log -Message "Exported JSON to $OutputJson" -Level INFO -ScriptName $scriptName
 }
 
-Write-HBLog -Message "Completed $scriptName (Exported $($report.Count) objects)" -Level INFO -ScriptName $scriptName
+Write-Log -Message "Completed $scriptName (Exported $($report.Count) objects)" -Level INFO -ScriptName $scriptName
