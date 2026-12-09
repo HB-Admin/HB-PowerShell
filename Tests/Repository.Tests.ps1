@@ -247,3 +247,30 @@ Describe 'Repository logging command contract' {
         $unresolvedLoggerCalls | Should -BeNullOrEmpty
     }
 }
+
+
+Describe 'Privileged script safety contracts' {
+    It 'protects the current Windows identity and token groups from local administrator removal' {
+        $scriptPath = Join-Path $script:repositoryRoot 'Security/LocalAdmin-Removal.ps1'
+        $scriptContent = Get-Content -LiteralPath $scriptPath -Raw
+        $scriptContent | Should -Match 'WindowsIdentity\]::GetCurrent'
+        $scriptContent | Should -Match 'currentIdentity\.Groups'
+        $scriptContent | Should -Match 'currentIdentity\.User\.Value'
+    }
+
+    It 'requires and validates the intended Entra tenant and Graph write scope' {
+        $scriptPath = Join-Path $script:repositoryRoot 'EntraID/EntraID-BulkUserCreation.ps1'
+        $scriptContent = Get-Content -LiteralPath $scriptPath -Raw
+        $scriptContent | Should -Match '\$TenantId'
+        $scriptContent | Should -Match 'graphContext\.TenantId -ne \$TenantId'
+        $scriptContent | Should -Match 'User\.ReadWrite\.All'
+    }
+
+    It 'rejects duplicate target names in an Intune rename CSV before making changes' {
+        $scriptPath = Join-Path $script:repositoryRoot 'Intune/Intune-BulkDeviceRename.ps1'
+        $scriptContent = Get-Content -LiteralPath $scriptPath -Raw
+        $scriptContent | Should -Match 'duplicateNames'
+        $scriptContent | Should -Match 'Group-Object'
+        $scriptContent | Should -Match 'throw "CSV contains duplicate target device name'
+    }
+}
