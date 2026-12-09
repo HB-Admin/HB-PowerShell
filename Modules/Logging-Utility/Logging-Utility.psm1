@@ -13,7 +13,7 @@ function Get-LogFile {
     Join-Path $root ("$Name-$timestamp.log")
 }
 
-function Write-Log {
+function Write-HBLog {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$Message,
@@ -41,7 +41,7 @@ function Write-ErrorLog {
         [Parameter(Mandatory)][string]$Message,
         [ValidatePattern('^[A-Za-z0-9_-]+$')][string]$ScriptName = 'script'
     )
-    Write-Log -Message $Message -Level 'ERROR' -ScriptName $ScriptName
+    Write-HBLog -Message $Message -Level 'ERROR' -ScriptName $ScriptName
 }
 
-Export-ModuleMember -Function Get-LogFile, Write-Log, Write-ErrorLog
+Export-ModuleMember -Function Get-LogFile, Write-HBLog, Write-ErrorLog
