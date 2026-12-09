@@ -36,7 +36,10 @@ foreach($entry in $entries){
         catch{throw "Invalid ForceChange value for '$sam'. Use true or false."}
     }
     if($DryRun){$results.Add([pscustomobject]@{SamAccountName=$sam;Status='DryRun';Error=$null});continue}
-    if(-not $PSCmdlet.ShouldProcess($sam,'Reset Active Directory account password')){continue}
+    if(-not $PSCmdlet.ShouldProcess($sam,'Reset Active Directory account password')){
+        $results.Add([pscustomobject]@{SamAccountName=$sam;Status='NotProcessed';Error='Action was not approved or -WhatIf was specified.'})
+        continue
+    }
     if(-not $DefaultPassword){
         $DefaultPassword=Read-Host 'Enter the new password (input is secure)' -AsSecureString
         if(-not $DefaultPassword -or $DefaultPassword.Length -eq 0){throw 'A non-empty password is required.'}
