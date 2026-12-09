@@ -19,27 +19,25 @@ $ErrorActionPreference='Stop'
 Import-Module GroupPolicy -ErrorAction Stop
 
 if ($Mode -eq 'Backup') {
-    if (-not (Test-Path $Path)) { New-Item -Path $Path -ItemType Directory -Force | Out-Null }
+    if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
+        New-Item -Path $Path -ItemType Directory -Force -ErrorAction Stop | Out-Null
+    }
     if ($PSCmdlet.ShouldProcess($Path,'Back up all Group Policy Objects')) {
         Backup-Gpo -All -Path $Path -ErrorAction Stop | Out-Null
         Write-Output "GPO backup completed: $Path"
     }
 } else {
-    if (-not (Test-Path $Path -PathType Container)) { throw "Backup directory does not exist: $Path" }
+    if (-not (Test-Path -LiteralPath $Path -PathType Container)) { throw "Backup directory does not exist: $Path" }
     $backups = @(Get-GPOBackup -Path $Path -ErrorAction Stop)
     if ($backups.Count -eq 0) { throw "No GPO backups were found in: $Path" }
     foreach ($backup in $backups) {
-        if (-not $backup.Id) {
+        if (-not $backup.BackupId -or [string]::IsNullOrWhiteSpace([string]$backup.BackupId)) {
             Write-Warning "Skipping backup '$($backup.DisplayName)' because it has no BackupId."
             continue
         }
-        if ($PSCmdlet.ShouldProcess($backup.DisplayName,"Restore GPO from backup $($backup.Id)")) {
-            try {
-                Restore-GPO -BackupId $backup.BackupId -Path $Path -Confirm:$false -ErrorAction Stop
-                Write-Output "Restored: $($backup.DisplayName)"
-            } catch {
-                Write-Error "Failed to restore '$($backup.DisplayName)': $($_.Exception.Message)"
-            }
+        if ($PSCmdlet.ShouldProcess($backup.DisplayName,"Restore GPO from backup $($backup.BackupId)")) {
+            Restore-GPO -BackupId $backup.BackupId -Path $Path -Confirm:$false -ErrorAction Stop
+            Write-Output "Restored: $($backup.DisplayName)"
         }
     }
 }
