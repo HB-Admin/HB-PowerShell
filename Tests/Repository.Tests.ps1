@@ -195,6 +195,13 @@ Describe 'Server uptime report behavior' {
         $outputFile = Join-Path $TestDrive 'uptime.csv'
         @('good01', 'bad01') | Set-Content -LiteralPath $inputFile
 
+        if (-not (Get-Command Get-CimInstance -ErrorAction SilentlyContinue)) {
+            function Get-CimInstance {
+                param([string]$ClassName, [string]$ComputerName)
+                throw 'Get-CimInstance test stub should always be mocked.'
+            }
+        }
+
         Mock Get-CimInstance {
             if ($ComputerName -eq 'bad01') {
                 throw 'Simulated CIM connection failure.'
