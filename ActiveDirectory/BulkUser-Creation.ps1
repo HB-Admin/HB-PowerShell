@@ -120,12 +120,12 @@ foreach ($u in $users) {
                     Add-ADGroupMember -Identity $g -Members $sam -ErrorAction Stop
                     Write-Log -Message "Added $sam to group $g" -Level INFO -ScriptName $scriptName
                 } catch {
-                    Write-ErrorLog -Message "Failed to add $sam to group $g: $_" -ScriptName $scriptName
+                    Write-ErrorLog -Message "Failed to add $sam to group ${g}: $_" -ScriptName $scriptName
                 }
             }
         }
     } catch {
-        Write-ErrorLog -Message "Error creating user $sam: $_" -ScriptName $scriptName
+        Write-ErrorLog -Message "Error creating user ${sam}: $_" -ScriptName $scriptName
     }
 }
 
