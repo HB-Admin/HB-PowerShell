@@ -40,7 +40,7 @@ try {
     $directory = Split-Path -Parent $OutputPath
     if (-not (Test-Path $directory)) { New-Item -Path $directory -ItemType Directory -Force | Out-Null }
     $report | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
-    Write-Log -Message "Exported $(@($report).Count) managed devices to $OutputPath." -ScriptName $scriptName
+    Write-HBLog -Message "Exported $(@($report).Count) managed devices to $OutputPath." -Level INFO -ScriptName $scriptName
     Write-Output $report
 }
 catch {
