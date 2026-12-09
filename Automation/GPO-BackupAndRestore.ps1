@@ -29,11 +29,11 @@ if ($Mode -eq 'Backup') {
     $backups = @(Get-GPOBackup -Path $Path -ErrorAction Stop)
     if ($backups.Count -eq 0) { throw "No GPO backups were found in: $Path" }
     foreach ($backup in $backups) {
-        if (-not $backup.BackupId) {
+        if (-not $backup.Id) {
             Write-Warning "Skipping backup '$($backup.DisplayName)' because it has no BackupId."
             continue
         }
-        if ($PSCmdlet.ShouldProcess($backup.DisplayName,"Restore GPO from backup $($backup.BackupId)")) {
+        if ($PSCmdlet.ShouldProcess($backup.DisplayName,"Restore GPO from backup $($backup.Id)")) {
             try {
                 Restore-GPO -BackupId $backup.BackupId -Path $Path -Confirm:$false -ErrorAction Stop
                 Write-Output "Restored: $($backup.DisplayName)"
