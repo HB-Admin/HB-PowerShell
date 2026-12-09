@@ -20,11 +20,11 @@ $logModule=Join-Path $PSScriptRoot '..\Modules\Logging-Utility\Logging-Utility.p
 if(Test-Path $logModule){Import-Module $logModule -Force}
 try{
     if(-not(Test-Path $InputPath -PathType Leaf)){throw "Input file not found: $InputPath"}
-    Write-Log -Message "Starting $scriptName." -ScriptName $scriptName
+    Write-HBLog -Message "Starting $scriptName." -Level INFO -ScriptName $scriptName
     if($PSCmdlet.ShouldProcess($InputPath,'Perform the documented operation')){
         # TODO: Implement the operation here.
     }
-    Write-Log -Message "Completed $scriptName." -ScriptName $scriptName
+    Write-HBLog -Message "Completed $scriptName." -Level INFO -ScriptName $scriptName
 }catch{
     if(Get-Command Write-ErrorLog -ErrorAction SilentlyContinue){Write-ErrorLog -Message $_.Exception.Message -ScriptName $scriptName}
     throw
