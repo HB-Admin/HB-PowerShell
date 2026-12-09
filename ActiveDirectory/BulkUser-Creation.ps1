@@ -60,10 +60,19 @@ foreach($u in $users){
             $results.Add([pscustomobject]@{SamAccountName=$sam;Status='CreatedDisabled_GroupAssignmentFailed';Details=($groupErrors -join ' | ')})
             continue
         }
-        if($EnableAccounts){Enable-ADAccount -Identity $sam -ErrorAction Stop}
-        $results.Add([pscustomobject]@{SamAccountName=$sam;Status=$(if($EnableAccounts){'CreatedAndEnabled'}else{'CreatedDisabled'});Details='All requested group memberships applied.'})
+        if($EnableAccounts){
+            try {
+                Enable-ADAccount -Identity $sam -ErrorAction Stop
+                $results.Add([pscustomobject]@{SamAccountName=$sam;Status='CreatedAndEnabled';Details='Account created and all requested group memberships applied.'})
+            } catch {
+                $results.Add([pscustomobject]@{SamAccountName=$sam;Status='CreatedDisabled_EnableFailed';Details=$_.Exception.Message})
+                Write-ErrorLog -Message "Account $($sam) was created and remains disabled because enabling failed: $($_.Exception.Message)" -ScriptName $scriptName
+            }
+        } else {
+            $results.Add([pscustomobject]@{SamAccountName=$sam;Status='CreatedDisabled';Details='All requested group memberships applied.'})
+        }
     }catch{
-        $results.Add([pscustomobject]@{SamAccountName=$sam;Status='Failed';Details=$_.Exception.Message})
+        $results.Add([pscustomobject]@{SamAccountName=$sam;Status='FailedBeforeCreationOrPartial';Details=$_.Exception.Message})
         Write-ErrorLog -Message "Failed to provision $($sam): $($_.Exception.Message)" -ScriptName $scriptName
     }
 }
