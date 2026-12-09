@@ -1,56 +1,42 @@
-$Credential = Get-Credential
-
-# List of device names
-$DeviceList = @(
-    "KAL037464",
-    "KAL035979",
-    "KAL028396",
-    "KAL034788",
-    "KAL037091",
-    "KAL031600",
-    "KAL037981",
-    "KAL807755",
-    "KAL036761",
-    "KAL032718",
-    "KAL036535",
-    "KAL037473",
-    "KAL038131",
-    "KAL037742",
-    "KAL035451",
-    "KAL036681",
-    "KAL036524",
-    "KAL036791",
-    "KAL230215",
-    "KAL038005",
-    "KAL037851",
-    "KAL037883",
-    "KAL036698",
-    "KAL036931",
-    "KAL038492",
-    "KAL036703",
-    "KAL037418",
-    "KAL230199",
-    "KAL037162"
+<#
+.SYNOPSIS
+    Run Group Policy refresh on specified remote computers.
+.DESCRIPTION
+    Uses PowerShell remoting to run gpupdate /force. Reboot is opt-in with -Reboot.
+    Supports -WhatIf so no remote command is sent during preview.
+.PARAMETER ComputerName
+    One or more target computer names.
+.PARAMETER Credential
+    Optional credential for PowerShell remoting.
+.PARAMETER Reboot
+    Also restart each target after Group Policy refresh completes.
+.EXAMPLE
+    .\RunGpUpdateAndReboot.ps1 -ComputerName PC01,PC02 -WhatIf
+.EXAMPLE
+    .\RunGpUpdateAndReboot.ps1 -ComputerName PC01 -Reboot -Confirm
+#>
+[CmdletBinding(SupportsShouldProcess=$true,ConfirmImpact='High')]
+param(
+    [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string[]]$ComputerName,
+    [pscredential]$Credential,
+    [switch]$Reboot
 )
-
-# Command to execute on each remote computer
-$Command = {
-    Write-Host "Running gpupdate /force on $env:COMPUTERNAME"
-    gpupdate /force
-    Write-Host "Rebooting $env:COMPUTERNAME"
-    Restart-Computer -Force
-}
-
-# Loop through each device
-foreach ($Device in $DeviceList) {
-    # Remove the domain prefix if necessary
-    $ComputerName = $Device
-    
-    try {
-        Write-Host "Connecting to $ComputerName..."
-        Invoke-Command -ComputerName $ComputerName -ScriptBlock $Command -Credential $Credential
-        Write-Host "$ComputerName processed successfully." -ForegroundColor Green
-    } catch {
-        Write-Host ("Failed to process {0}: {1}" -f $ComputerName, $_.Exception.Message) -ForegroundColor Red
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
+foreach($computer in ($ComputerName|ForEach-Object{$_.Trim()}|Where-Object{$_}|Select-Object -Unique)){
+    if(-not $PSCmdlet.ShouldProcess($computer,("Run gpupdate /force{0}" -f $(if($Reboot){' and restart'}else{''})))){continue}
+    try{
+        $invokeParams=@{ComputerName=$computer;ErrorAction='Stop';ScriptBlock={
+            param([bool]$RestartAfterUpdate)
+            $output=& gpupdate.exe /force 2>&1
+            $exitCode=$LASTEXITCODE
+            if($exitCode -ne 0){throw "gpupdate.exe failed with exit code $exitCode. $($output -join ' ')"}
+            if($RestartAfterUpdate){Restart-Computer -Force -ErrorAction Stop}
+            [pscustomobject]@{ComputerName=$env:COMPUTERNAME;GpUpdateExitCode=$exitCode;RestartRequested=$RestartAfterUpdate;Output=($output -join ' ')}
+        };ArgumentList=[bool]$Reboot}
+        if($Credential){$invokeParams.Credential=$Credential}
+        Invoke-Command @invokeParams
+    }catch{
+        Write-Error "Failed to process $computer: $($_.Exception.Message)"
     }
 }
