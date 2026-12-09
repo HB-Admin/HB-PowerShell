@@ -28,7 +28,7 @@ try {
     if (-not (Get-MgContext)) {
         Connect-MgGraph -Scopes 'Reports.Read.All' -NoWelcome
     }
-    Write-HBLog -Message 'Retrieving authentication-method registration details.' -Level INFO -ScriptName $scriptName
+    Write-Log -Message 'Retrieving authentication-method registration details.' -Level INFO -ScriptName $scriptName
     $records = Get-MgReportAuthenticationMethodUserRegistrationDetail -All |
         Select-Object Id, UserPrincipalName, UserDisplayName, IsMfaRegistered,
             IsMfaCapable, IsPasswordlessCapable, IsSsprRegistered,
@@ -37,7 +37,7 @@ try {
     $directory = Split-Path -Parent $OutputPath
     if ($directory -and -not (Test-Path -LiteralPath $directory -PathType Container)) { New-Item -Path $directory -ItemType Directory -Force -ErrorAction Stop | Out-Null }
     $records | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
-    Write-HBLog -Message "Exported $(@($records).Count) records to $OutputPath." -Level INFO -ScriptName $scriptName
+    Write-Log -Message "Exported $(@($records).Count) records to $OutputPath." -Level INFO -ScriptName $scriptName
     Write-Output $records
 }
 catch {
