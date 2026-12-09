@@ -11,21 +11,21 @@ param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $LogFile=Join-Path $env:windir ("Windows11_Upgrade_Troubleshooting_{0}.log" -f (Get-Date -Format 'yyyyMMdd_HHmmss'))
-function Write-Log {
+function Write-HBLog {
     param([string]$Message)
     $line="{0} : {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'),$Message
     Add-Content -LiteralPath $LogFile -Value $line -ErrorAction Stop
     Write-Output $line
 }
-Write-Log 'Starting Windows 11 upgrade troubleshooting.'
+Write-HBLog 'Starting Windows 11 upgrade troubleshooting.'
 $upgradePath=Join-Path $env:SystemDrive '$WINDOWS.~BT'
 if(Test-Path -LiteralPath $upgradePath){
     if($PSCmdlet.ShouldProcess($upgradePath,'Grant SYSTEM full control recursively')){
         & icacls.exe $upgradePath /grant 'SYSTEM:(OI)(CI)F' /T | Out-Null
         if($LASTEXITCODE -ne 0){throw "icacls failed with exit code $LASTEXITCODE."}
-        Write-Log "Updated SYSTEM permissions on $upgradePath."
+        Write-HBLog "Updated SYSTEM permissions on $upgradePath."
     }
-}else{Write-Log "Upgrade folder not found: $upgradePath"}
+}else{Write-HBLog "Upgrade folder not found: $upgradePath"}
 
 if($PSCmdlet.ShouldProcess('Windows Update services and cache','Stop services, rename update caches, and restart previously running services')){
     $serviceNames='wuauserv','cryptSvc','bits','msiserver'
@@ -51,7 +51,7 @@ if($PSCmdlet.ShouldProcess('Windows Update services and cache','Stop services, r
                 }
             }
         }
-        Write-Log 'Windows Update component cache reset completed.'
+        Write-HBLog 'Windows Update component cache reset completed.'
     } finally {
         foreach($serviceName in $runningServices){
             try { Start-Service -Name $serviceName -ErrorAction Stop }
@@ -64,19 +64,19 @@ if($PSCmdlet.ShouldProcess('Windows component store','Run DISM health checks and
         & dism.exe /Online /Cleanup-Image $argument
         if($LASTEXITCODE -ne 0){throw "DISM $argument failed with exit code $LASTEXITCODE."}
     }
-    Write-Log 'DISM completed successfully.'
+    Write-HBLog 'DISM completed successfully.'
 }
 if($PSCmdlet.ShouldProcess('Windows system files','Run SFC /scannow')){
     & sfc.exe /scannow
     if($LASTEXITCODE -notin 0,1){throw "SFC failed with exit code $LASTEXITCODE."}
-    Write-Log "SFC completed with exit code $LASTEXITCODE."
+    Write-HBLog "SFC completed with exit code $LASTEXITCODE."
 }
 $clientSetup=Join-Path $env:windir 'ccmsetup\ccmsetup.exe'
 if(Test-Path -LiteralPath $clientSetup){
     if($PSCmdlet.ShouldProcess('Configuration Manager client','Run ccmsetup.exe /repair')){
         $process=Start-Process -FilePath $clientSetup -ArgumentList '/repair' -Wait -PassThru -NoNewWindow -ErrorAction Stop
         if($process.ExitCode -ne 0){throw "ConfigMgr client repair failed with exit code $($process.ExitCode)."}
-        Write-Log 'ConfigMgr client repair completed successfully.'
+        Write-HBLog 'ConfigMgr client repair completed successfully.'
     }
-}else{Write-Log 'ConfigMgr client setup executable not found; skipping client repair.'}
-Write-Log 'Troubleshooting run completed.'
+}else{Write-HBLog 'ConfigMgr client setup executable not found; skipping client repair.'}
+Write-HBLog 'Troubleshooting run completed.'
