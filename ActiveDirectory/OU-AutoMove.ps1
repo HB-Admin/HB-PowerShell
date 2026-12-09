@@ -1,86 +1,43 @@
 <#
 .SYNOPSIS
     Move AD objects to OUs based on attribute rules.
-
 .DESCRIPTION
-    This script reads rules (hard-coded or CSV) that map attribute values to target OUs.
-    For example, move users with Department "HR" to "OU=HR,DC=contoso,DC=com".
-
-    Requires: ActiveDirectory module
-
-.PARAMETER RulesCsv
-    Optional CSV that defines mapping rules. CSV schema:
-    Attribute,Value,TargetOU
-    e.g. Department,HR,"OU=HR,DC=contoso,DC=com"
-
-.PARAMETER TestOnly
-    If specified, performs no moves; logs planned moves only.
-
-.PARAMETER Filter
-    Optional LDAP filter for objects to evaluate (default: user objects).
-
-.EXAMPLE
-    .\OU-AutoMove.ps1 -RulesCsv .\ou-rules.csv -TestOnly
-
-.NOTES
-    Author  : Harman Badesha (HB-Admin)
-    Created : 2025-02-20
-    Version : 1.0
+    Rules CSV columns: Attribute,Value,TargetOU. Use -TestOnly or -WhatIf to preview.
+    Requires the ActiveDirectory module and appropriate move permissions.
 #>
-
-[CmdletBinding()]
+[CmdletBinding(SupportsShouldProcess=$true,ConfirmImpact='High')]
 param(
-    [string] $RulesCsv,
-    [switch] $TestOnly,
-    [string] $Filter = "(objectClass=user)"
+    [string]$RulesCsv,
+    [switch]$TestOnly,
+    [ValidateNotNullOrEmpty()][string]$Filter='(objectClass=user)'
 )
-
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ActiveDirectory -ErrorAction Stop
-$modulePath = Join-Path $PSScriptRoot '..\modules\Logging-Utility\Logging-Utility.psm1'
-if (Test-Path $modulePath) { Import-Module $modulePath -Force }
-
-$scriptName = 'OU-AutoMove'
-Write-Log -Message "Starting $scriptName (TestOnly=$TestOnly)" -Level INFO -ScriptName $scriptName
-
-# Load rules
-$rules = @()
-if ($RulesCsv) {
-    try {
-        $rules = Import-Csv -Path $RulesCsv
-    } catch {
-        Write-ErrorLog -Message "Failed to load rules CSV ${RulesCsv}: $_" -ScriptName $scriptName
-        throw
-    }
-} else {
-    # Example default rules - edit as needed
-    $rules += [PSCustomObject]@{ Attribute="Department"; Value="HR"; TargetOU="OU=HR,DC=contoso,DC=com" }
-    $rules += [PSCustomObject]@{ Attribute="Office"; Value="Vancouver"; TargetOU="OU=Vancouver,DC=contoso,DC=com" }
+$modulePath=Join-Path $PSScriptRoot '..\Modules\Logging-Utility\Logging-Utility.psm1'
+if(Test-Path $modulePath){Import-Module $modulePath -Force}
+$scriptName='OU-AutoMove'
+$rules=if($RulesCsv){@(Import-Csv -Path $RulesCsv -ErrorAction Stop)}else{@(
+    [pscustomobject]@{Attribute='Department';Value='HR';TargetOU='OU=HR,DC=contoso,DC=com'},
+    [pscustomobject]@{Attribute='Office';Value='Vancouver';TargetOU='OU=Vancouver,DC=contoso,DC=com'}
+)}
+if(-not $rules.Count){throw 'No OU mapping rules were supplied.'}
+foreach($column in 'Attribute','Value','TargetOU'){
+    if($column -notin $rules[0].PSObject.Properties.Name){throw "Rules CSV is missing required column '$column'."}
 }
-
-# Find objects
-$objects = Get-ADObject -LDAPFilter $Filter -Properties * -ErrorAction Stop
-
-foreach ($obj in $objects) {
-    foreach ($r in $rules) {
-        $attr = $r.Attribute
-        $val = $r.Value
-        $target = $r.TargetOU
-
-        $objVal = $obj.$attr
-        if ($null -ne $objVal -and ($objVal -eq $val)) {
-            Write-Log -Message "Object $($obj.DistinguishedName) matches rule $attr=$val -> $target" -Level INFO -ScriptName $scriptName
-            if (-not $TestOnly) {
-                try {
-                    Move-ADObject -Identity $obj.DistinguishedName -TargetPath $target -ErrorAction Stop
-                    Write-Log -Message "Moved $($obj.DistinguishedName) to $target" -Level INFO -ScriptName $scriptName
-                } catch {
-                    Write-ErrorLog -Message "Failed to move $($obj.DistinguishedName): $_" -ScriptName $scriptName
-                }
-            } else {
-                Write-Log -Message "TestOnly: would move $($obj.DistinguishedName) to $target" -Level INFO -ScriptName $scriptName
+$objects=Get-ADObject -LDAPFilter $Filter -Properties * -ErrorAction Stop
+foreach($object in $objects){
+    foreach($rule in $rules){
+        if([string]::IsNullOrWhiteSpace([string]$rule.Attribute) -or [string]::IsNullOrWhiteSpace([string]$rule.TargetOU)){continue}
+        $value=$object.($rule.Attribute)
+        if($null -ne $value -and $value -eq $rule.Value){
+            $action="Move object to $($rule.TargetOU) because $($rule.Attribute) equals '$($rule.Value)'"
+            if($TestOnly){Write-Log -Message "TestOnly: $action; object=$($object.DistinguishedName)" -Level INFO -ScriptName $scriptName;continue}
+            if($PSCmdlet.ShouldProcess($object.DistinguishedName,$action)){
+                try{Move-ADObject -Identity $object.DistinguishedName -TargetPath $rule.TargetOU -ErrorAction Stop;Write-Log -Message "Moved $($object.DistinguishedName) to $($rule.TargetOU)." -Level INFO -ScriptName $scriptName}
+                catch{Write-ErrorLog -Message "Failed to move $($object.DistinguishedName): $_" -ScriptName $scriptName}
             }
         }
     }
 }
-
-Write-Log -Message "Completed $scriptName" -Level INFO -ScriptName $scriptName
+Write-Log -Message "Completed $scriptName." -Level INFO -ScriptName $scriptName
