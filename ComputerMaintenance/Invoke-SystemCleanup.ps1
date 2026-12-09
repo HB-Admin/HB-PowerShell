@@ -1,200 +1,93 @@
 <#
 .SYNOPSIS
-    Idempotent system cleanup for all local user profiles (safe default + aggressive).
-
+    Clean selected Windows temporary/cache locations with preview support.
 .DESCRIPTION
-    - Cleans system temp directories, Windows update cache, Recycle Bin, and other safe locations.
-    - When -Aggressive is used, also cleans browser caches, application caches (Teams, OneDrive, Office),
-      old log files, DISM/ComponentStore cleanup, and other deeper targets.
-    - Deletes local user profiles older than specified number of days (default 60 days).
-    - Operates against all local user profiles (skips built-in system profiles).
-    - Logs actions to C:\Scripts\Logs.
-    - Use -DryRun to preview changes without deleting.
-    - Designed to be idempotent and safe to run multiple times.
-
+    Removes contents of known temporary and Windows Update download locations.
+    Browser caches and inactive profile removal are opt-in. Profile deletion uses
+    Win32_UserProfile metadata and skips loaded/special profiles; it never infers
+    inactivity from a folder's LastWriteTime.
 .PARAMETER Aggressive
-    Perform deep cleanup (browser caches, app caches, DISM / cleanup-image).
-
+    Also clear selected browser cache folders.
 .PARAMETER DryRun
-    Simulate actions; log what would be deleted, but do not delete.
-
+    Preview deletions without removing files.
 .PARAMETER Reboot
-    Reboot the machine at the end if cleanup indicates it's desirable (only with Aggressive).
-
+    Reboot after cleanup (requires -Aggressive and explicit confirmation).
 .PARAMETER DaysOld
-    Number of days a profile must be inactive to be deleted. Default is 60.
-
-.EXAMPLE
-    .\Invoke-SystemCleanup.ps1 -DryRun
-
-.EXAMPLE
-    .\Invoke-SystemCleanup.ps1 -Aggressive -Reboot -DaysOld 90
-
-.NOTES
-    Author : HB-Admin
-    Run as Administrator.
+    Minimum profile inactivity age for optional profile removal.
+.PARAMETER RemoveInactiveProfiles
+    Explicitly enable removal of old, unloaded, non-special local profiles.
 #>
-
-
-[CmdletBinding()]
+[CmdletBinding(SupportsShouldProcess=$true, ConfirmImpact='High')]
 param(
-    [switch] $Aggressive,
-    [switch] $DryRun,
-    [switch] $Reboot,
-    [int] $DaysOld = 60
+    [switch]$Aggressive,
+    [switch]$DryRun,
+    [switch]$Reboot,
+    [ValidateRange(1,3650)][int]$DaysOld=60,
+    [switch]$RemoveInactiveProfiles
 )
-
-
-# Logging
-$BaseFolder = "C:\Scripts"
-$LogFolder  = Join-Path $BaseFolder "Logs"
-if (-not (Test-Path $LogFolder)) {
-    try {
-        New-Item -Path $LogFolder -ItemType Directory -Force | Out-Null
-    } catch {
-        Write-Warning "Failed to create log folder: $_"
-    }
-}
-$LogFile = Join-Path $LogFolder ("SystemCleanup_" + (Get-Date -Format "yyyyMMdd_HHmmss") + ".log")
-
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
+$logFolder='C:\Scripts\Logs'
+New-Item -Path $logFolder -ItemType Directory -Force -ErrorAction Stop | Out-Null
+$logFile=Join-Path $logFolder ("SystemCleanup_{0}.log" -f (Get-Date -Format 'yyyyMMdd_HHmmss'))
 function Write-Log {
-    param([string]$Level, [string]$Message)
-    $ts = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
-    $line = "$ts [$Level] $Message"
+    param([string]$Level,[string]$Message)
+    $line="{0} [{1}] {2}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'),$Level,$Message
     Write-Host $line
-    try {
-        Add-Content -Path $LogFile -Value $line
-    } catch {}
+    Add-Content -LiteralPath $logFile -Value $line
 }
-
-
-# Remove files/folders safely
 function Remove-Safely {
-    param([string]$Path)
-    if (-not (Test-Path $Path)) { return "NotFound" }
-    try {
-        if ($DryRun) {
-            Write-Log "INFO" "DryRun - Would remove: $Path"
-            return "DryRun"
-        } else {
-            Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction Stop
-            Write-Log "INFO" "Removed: $Path"
-            return "Removed"
-        }
-    } catch {
-        Write-Log "ERROR" "Failed to remove $Path : $_"
-        return "Failed"
+    param([Parameter(Mandatory)][string]$LiteralPath)
+    if (-not (Test-Path -LiteralPath $LiteralPath)) { return }
+    if ($DryRun) { Write-Log 'INFO' "DryRun: would remove $LiteralPath"; return }
+    if ($PSCmdlet.ShouldProcess($LiteralPath,'Remove file or directory')) {
+        Remove-Item -LiteralPath $LiteralPath -Recurse -Force -ErrorAction Stop
+        Write-Log 'INFO' "Removed $LiteralPath"
     }
 }
-
-
-# Ensure base folder exists
-if (-not (Test-Path $BaseFolder)) {
-    try { New-Item -Path $BaseFolder -ItemType Directory -Force | Out-Null } catch {}
+Write-Log 'INFO' "Starting cleanup. Aggressive=$Aggressive DryRun=$DryRun"
+$paths=@($env:TEMP,'C:\Windows\Temp','C:\Windows\SoftwareDistribution\Download',
+    'C:\ProgramData\Microsoft\Windows\WER\ReportQueue','C:\ProgramData\Microsoft\Windows\WER\ReportArchive',
+    'C:\ProgramData\Microsoft\Windows\DeliveryOptimization\Cache')
+foreach($path in $paths){
+    if($path -and (Test-Path -LiteralPath $path -PathType Container)){
+        Get-ChildItem -LiteralPath $path -Force -ErrorAction SilentlyContinue | ForEach-Object { Remove-Safely -LiteralPath $_.FullName }
+    }
 }
-
-Write-Log "INFO Starting Invoke-SystemCleanup (Aggressive=$Aggressive, DryRun=$DryRun, DaysOld=$DaysOld) on $(hostname) by $([Environment]::UserName)"
-
-
-# Enumerate local user profiles
-function Get-LocalUserProfileFolders {
-    $skip = @("All Users","Default","Default User","Public","desktop.ini")
-    $usersPath = "C:\Users"
-    if (-not (Test-Path $usersPath)) { return @() }
-    Get-ChildItem -Path $usersPath -Directory -ErrorAction SilentlyContinue |
-        Where-Object { $skip -notcontains $_.Name -and $_.Name -notmatch '^(Default|Public|All Users|desktop.ini)$' } |
-        Select-Object -ExpandProperty FullName
-}
-
-$userProfiles = Get-LocalUserProfileFolders
-Write-Log "INFO Found profiles: $($userProfiles -join ', ')"
-
-
-# System temp cleanup
-$pathsToClean = @(
-    "$env:TEMP",
-    "C:\Windows\Temp",
-    "C:\Windows\Prefetch",
-    "C:\Windows\SoftwareDistribution\Download",
-    "C:\ProgramData\Microsoft\Windows\WER\ReportQueue",
-    "C:\ProgramData\Microsoft\Windows\WER\ReportArchive",
-    "C:\ProgramData\Microsoft\Windows\DeliveryOptimization\Cache"
-)
-
-foreach ($p in $pathsToClean) {
-    if (Test-Path $p) {
-        Write-Log "INFO Cleaning system path: $p"
-        Get-ChildItem -Path $p -Force -ErrorAction SilentlyContinue | ForEach-Object { Remove-Safely $_.FullName | Out-Null }
-    } else { Write-Log "DEBUG Not found: $p" }
-}
-
-
-# Per-user safe cleanup
-$userTargets = @(
-    "AppData\Local\Temp",
-    "AppData\Local\Microsoft\Windows\INetCache",
-    "AppData\Local\Microsoft\Windows\INetCache\IE",
-    "AppData\Local\Packages"
-)
-
-foreach ($userProfile in $userProfiles) {
-    Write-Log "INFO Processing profile: $userProfile"
-    foreach ($target in $userTargets) {
-        $fullPath = Join-Path $userProfile $target
-        if (Test-Path $fullPath) {
-            Get-ChildItem -Path $fullPath -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object {
-                Remove-Safely $_.FullName | Out-Null
+if($Aggressive){
+    $profiles=Get-CimInstance Win32_UserProfile -ErrorAction Stop | Where-Object { -not $_.Special -and $_.LocalPath -like 'C:\Users\*' }
+    foreach($profile in $profiles){
+        $profilePath=$profile.LocalPath
+        foreach($relative in @('AppData\Local\Google\Chrome\User Data\Default\Cache',
+            'AppData\Local\Google\Chrome\User Data\Default\GPUCache',
+            'AppData\Local\Microsoft\Edge\User Data\Default\Cache',
+            'AppData\Local\Microsoft\Edge\User Data\Default\GPUCache')){
+            $cache=Join-Path $profilePath $relative
+            if(Test-Path -LiteralPath $cache -PathType Container){
+                Get-ChildItem -LiteralPath $cache -Force -ErrorAction SilentlyContinue | ForEach-Object { Remove-Safely -LiteralPath $_.FullName }
             }
         }
     }
 }
-
-
-# Aggressive browser/app cache cleanup
-function Clear-BrowserSafeCache {
-    param([string]$ProfilePath)
-    $candidates = @(
-        Join-Path $ProfilePath "AppData\Local\Google\Chrome\User Data\Default\Cache",
-        Join-Path $ProfilePath "AppData\Local\Google\Chrome\User Data\Default\GPUCache",
-        Join-Path $ProfilePath "AppData\Local\Google\Chrome\User Data\Default\Code Cache",
-        Join-Path $ProfilePath "AppData\Local\Microsoft\Edge\User Data\Default\Cache",
-        Join-Path $ProfilePath "AppData\Local\Microsoft\Edge\User Data\Default\GPUCache",
-        Join-Path $ProfilePath "AppData\Local\Mozilla\Firefox\Profiles"
-    )
-    foreach ($c in $candidates) {
-        if (Test-Path $c) {
-            Get-ChildItem -Path $c -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object { Remove-Safely $_.FullName | Out-Null }
+if($RemoveInactiveProfiles){
+    $cutoff=(Get-Date).AddDays(-$DaysOld)
+    $profiles=Get-CimInstance Win32_UserProfile -ErrorAction Stop | Where-Object {
+        -not $_.Special -and -not $_.Loaded -and $_.LocalPath -like 'C:\Users\*' -and $_.LastUseTime -and $_.LastUseTime -lt $cutoff
+    }
+    foreach($profile in $profiles){
+        $path=$profile.LocalPath
+        if($DryRun){Write-Log 'INFO' "DryRun: would remove inactive profile $path (last use $($profile.LastUseTime))"}
+        elseif($PSCmdlet.ShouldProcess($path,"Delete inactive Windows user profile last used $($profile.LastUseTime)")){
+            Remove-CimInstance -InputObject $profile -ErrorAction Stop
+            Write-Log 'INFO' "Removed inactive profile $path"
         }
     }
 }
-
-if ($Aggressive) {
-    foreach ($userProfile in $userProfiles) { Clear-BrowserSafeCache -ProfilePath $userProfile }
-}
-
-
-# Delete user profiles older than DaysOld
-Write-Log "INFO Deleting local user profiles older than $DaysOld days."
-$cutoff = (Get-Date).AddDays(-$DaysOld)
-foreach ($userProfile in $userProfiles) {
-    try {
-        $lastWrite = (Get-Item $userProfile -ErrorAction SilentlyContinue).LastWriteTime
-        if ($lastWrite -lt $cutoff) {
-            Write-Log "INFO Profile $userProfile last modified $lastWrite, older than $DaysOld days. Removing..."
-            Remove-Safely $userProfile | Out-Null
-        }
-    } catch {
-        Write-Log "WARN Failed to check/remove profile $userProfile : $_"
+if($Reboot){
+    if(-not $Aggressive){throw 'The -Reboot option requires -Aggressive.'}
+    if($DryRun){Write-Log 'INFO' 'DryRun: would reboot.'}
+    elseif($PSCmdlet.ShouldProcess($env:COMPUTERNAME,'Restart computer in 60 seconds')){
+        shutdown.exe /r /t 60 /c 'System cleanup requested reboot by HB-Admin'
     }
 }
-
-
-# Optional reboot
-if ($Reboot) {
-    if ($DryRun) { Write-Log "INFO DryRun - Would reboot the computer." } else {
-        Write-Log "WARN Rebooting system as requested."
-        shutdown.exe /r /t 60 /c "System cleanup requested reboot by HB-Admin"
-    }
-}
-
-Write-Log "INFO Cleanup run complete. Log file: $LogFile"
+Write-Log 'INFO' "Cleanup complete. Log: $logFile"
