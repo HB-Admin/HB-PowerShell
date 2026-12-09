@@ -29,11 +29,11 @@ if(-not(Test-Path -LiteralPath $logPath -PathType Container)){
     New-Item -Path $logPath -ItemType Directory -Force -ErrorAction Stop|Out-Null
 }
 $logFile=Join-Path $logPath ("Report-BoundaryGroup_{0}.log" -f (Get-Date -Format 'yyyyMMdd_HHmmss'))
-function Write-HBLog{
+function Write-Log{
     param([string]$Message)
     Add-Content -LiteralPath $logFile -Value ("{0} | {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'),$Message) -ErrorAction Stop
 }
-Write-HBLog "Starting boundary-group report. Provider=$SiteServer SiteCode=$SiteCode"
+Write-Log "Starting boundary-group report. Provider=$SiteServer SiteCode=$SiteCode"
 try{
     Get-CimInstance -Namespace $namespace -ClassName SMS_ProviderLocation -ComputerName $SiteServer -ErrorAction Stop|Out-Null
     $groups=@(Get-CimInstance -Namespace $namespace -ClassName SMS_BoundaryGroup -ComputerName $SiteServer -ErrorAction Stop)
@@ -75,10 +75,10 @@ try{
     }
     $csvFile=Join-Path $OutputPath ("BoundaryGroupReport_{0}_{1}.csv" -f $SiteCode,(Get-Date -Format 'yyyyMMdd_HHmmss'))
     $report|Export-Csv -LiteralPath $csvFile -NoTypeInformation -Encoding UTF8 -ErrorAction Stop
-    Write-HBLog "Report generated. Groups=$($groups.Count) Output=$csvFile"
+    Write-Log "Report generated. Groups=$($groups.Count) Output=$csvFile"
     Write-Output $csvFile
     $report
 }catch{
-    Write-HBLog "ERROR: $($_.Exception.Message)"
+    Write-Log "ERROR: $($_.Exception.Message)"
     throw
 }
