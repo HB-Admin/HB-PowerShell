@@ -37,6 +37,6 @@ foreach($computer in ($ComputerName|ForEach-Object{$_.Trim()}|Where-Object{$_}|S
         if($Credential){$invokeParams.Credential=$Credential}
         Invoke-Command @invokeParams
     }catch{
-        Write-Error "Failed to process $computer: $($_.Exception.Message)"
+        Write-Error "Failed to process ${computer}: $($_.Exception.Message)"
     }
 }
