@@ -228,3 +228,22 @@ Describe 'Entra ID bulk provisioning logging contract' {
         $scriptContent | Should -Not -Match '\\bWrite-Log\\b'
     }
 }
+
+
+Describe 'Repository logging command contract' {
+    It 'does not call the unexported Write-Log command' {
+        $unresolvedLoggerCalls = foreach ($file in $script:powerShellFiles) {
+            $tokens = $null
+            $parseErrors = $null
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile(
+                $file.FullName, [ref]$tokens, [ref]$parseErrors
+            )
+            $ast.FindAll({
+                param($node)
+                $node -is [System.Management.Automation.Language.CommandAst] -and
+                    $node.GetCommandName() -eq 'Write-Log'
+            }, $true) | ForEach-Object { "$($file.FullName):$($_.Extent.StartLineNumber)" }
+        }
+        $unresolvedLoggerCalls | Should -BeNullOrEmpty
+    }
+}
