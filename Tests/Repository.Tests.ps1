@@ -59,3 +59,39 @@ Describe 'PowerShell repository integrity' {
         $outsideRoot.FullName | Should -BeNullOrEmpty
     }
 }
+
+
+Describe 'Production safety regression checks' {
+    BeforeAll {
+        $gpoRestore = Get-Content -LiteralPath (Join-Path $repositoryRoot 'Automation/GPO-BackupAndRestore.ps1') -Raw
+        $ouMove = Get-Content -LiteralPath (Join-Path $repositoryRoot 'ActiveDirectory/OU-AutoMove.ps1') -Raw
+        $passwordReset = Get-Content -LiteralPath (Join-Path $repositoryRoot 'ActiveDirectory/BulkPassword-Reset.ps1') -Raw
+        $userCreation = Get-Content -LiteralPath (Join-Path $repositoryRoot 'ActiveDirectory/BulkUser-Creation.ps1') -Raw
+    }
+
+    It 'validates and restores GPO backups using the BackupId property' {
+        $gpoRestore | Should -Match '\$backup\.BackupId'
+        $gpoRestore | Should -Match 'Restore-GPO\s+-BackupId\s+\$backup\.BackupId'
+        $gpoRestore | Should -Not -Match '\$backup\.Id\b'
+    }
+
+    It 'requires explicit OU move rules and does not contain a sample production target' {
+        $ouMove | Should -Match '\[Parameter\(Mandatory\)\].*\[string\]\$RulesCsv'
+        $ouMove | Should -Not -Match 'contoso\.com'
+        $ouMove | Should -Match 'Get-ADOrganizationalUnit'
+        $ouMove | Should -Match '\$PSCmdlet\.ShouldProcess'
+    }
+
+    It 'protects bulk password resets with ShouldProcess and rejects plaintext CSV passwords' {
+        $passwordReset | Should -Match 'SupportsShouldProcess'
+        $passwordReset | Should -Match '\$PSCmdlet\.ShouldProcess'
+        $passwordReset | Should -Match 'Plain-text NewPassword values are not supported'
+        $passwordReset | Should -Not -Match 'ConvertTo-SecureString.+AsPlainText'
+    }
+
+    It 'does not enable newly created users after any requested group assignment fails' {
+        $userCreation | Should -Match '(?s)if\(\$groupErrors\.Count\).*?continue.*?if\(\$EnableAccounts\)\{Enable-ADAccount'
+        $userCreation | Should -Match 'Get-ADGroup -Identity'
+        $userCreation | Should -Match 'SupportsShouldProcess'
+    }
+}
