@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Performs a comprehensive health check of the Microsoft Endpoint Configuration Manager (ConfigMgr / SCCM) client
     installed on a Windows system. This script is designed for administrators to quickly verify client functionality, 
