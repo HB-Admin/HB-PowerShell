@@ -35,7 +35,7 @@ function Write-Log{
 }
 Write-Log "Starting boundary-group report. Provider=$SiteServer SiteCode=$SiteCode"
 try{
-    Get-CimInstance -Namespace $namespace -ClassName SMS_ProviderLocation -ComputerName $SiteServer -ErrorAction Stop|Out-Null
+    Get-CimInstance -Namespace 'root\SMS' -ClassName SMS_ProviderLocation -ComputerName $SiteServer -Filter "SiteCode='$SiteCode'" -ErrorAction Stop|Out-Null
     $groups=@(Get-CimInstance -Namespace $namespace -ClassName SMS_BoundaryGroup -ComputerName $SiteServer -ErrorAction Stop)
     $members=@(Get-CimInstance -Namespace $namespace -ClassName SMS_BoundaryGroupMembers -ComputerName $SiteServer -ErrorAction Stop)
     $boundaries=@(Get-CimInstance -Namespace $namespace -ClassName SMS_Boundary -ComputerName $SiteServer -ErrorAction Stop)
