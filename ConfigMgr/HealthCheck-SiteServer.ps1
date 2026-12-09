@@ -41,8 +41,8 @@ try {
         [pscustomobject]@{ServiceName=$name;Status=$(if($service){$service.State}else{'NotInstalled'})}
     }
 
-    $sqlServer=[string]$siteDefinition.SQLServerName
-    $sqlDatabase=[string]$siteDefinition.SQLDatabaseName
+    $sqlServer=if($siteDefinition){[string]$siteDefinition.SQLServerName}else{''}
+    $sqlDatabase=if($siteDefinition){[string]$siteDefinition.SQLDatabaseName}else{''}
     $databaseCheck='NotConfigured'
     $databaseError=$null
     if(-not [string]::IsNullOrWhiteSpace($sqlServer) -and -not [string]::IsNullOrWhiteSpace($sqlDatabase)){
