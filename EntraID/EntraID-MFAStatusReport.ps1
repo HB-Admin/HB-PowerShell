@@ -42,7 +42,7 @@ try {
 }
 catch {
     Write-Error "MFA registration report failed: $($_.Exception.Message)"
-    if (Get-Command Write-ErrorLog -ErrorAction SilentlyContinue) {
+    if (Get-Command Write-Log -ErrorAction SilentlyContinue) {
         Write-Log -Level ERROR -Message $_.Exception.Message -ScriptName $scriptName
     }
     throw
