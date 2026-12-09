@@ -101,15 +101,41 @@ Describe 'Production safety regression checks' {
 
 
 Describe 'Destructive operation safety' {
-    It 'requires ShouldProcess on scripts that contain destructive system or identity operations' {
-        $destructivePatterns = '(?i)\b(Remove-Item|Remove-CimInstance|Disable-ADAccount|Set-ADAccountPassword|New-ADUser|New-MgUser|Restart-Computer|Disable-NetAdapter|Stop-Service|Move-ADObject|Register-ScheduledTask|Unregister-ScheduledTask|wevtutil\.exe)\b'
-        $unsafeFiles = @(
-            $powerShellFiles | Where-Object {
-                $source = Get-Content -LiteralPath $_.FullName -Raw
-                $source -match $destructivePatterns -and
-                $source -notmatch 'SupportsShouldProcess'
-            } | ForEach-Object FullName
+    It 'requires an actual CmdletBinding SupportsShouldProcess attribute for destructive commands' {
+        $destructiveCommands = @(
+            'Add-ADGroupMember','Clear-DnsClientCache','Disable-ADAccount','Disable-NetAdapter',
+            'Enable-ADAccount','Enable-NetAdapter','Move-ADObject','New-ADUser','New-MgUser',
+            'Register-ScheduledTask','Remove-CimInstance','Remove-Item','Remove-LocalGroupMember',
+            'Rename-Item','Restart-Computer','Set-ADAccountPassword','Set-ADUser','Start-Service',
+            'Stop-Service','Unregister-ScheduledTask','wevtutil.exe','shutdown.exe','dism.exe',
+            'sfc.exe','icacls.exe'
         )
+        $unsafeFiles = foreach ($file in $powerShellFiles) {
+            $tokens = $null
+            $parseErrors = $null
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile(
+                $file.FullName, [ref]$tokens, [ref]$parseErrors
+            )
+            $commands = @($ast.FindAll({
+                param($node)
+                $node -is [System.Management.Automation.Language.CommandAst]
+            }, $true) | ForEach-Object { $_.GetCommandName() } | Where-Object { $_ -in $destructiveCommands })
+            if ($commands.Count -gt 0) {
+                $binding = @($ast.ParamBlock.Attributes | Where-Object {
+                    $_.TypeName.FullName -eq 'CmdletBinding'
+                } | Select-Object -First 1)
+                $supportsShouldProcess = $false
+                if ($binding.Count -gt 0) {
+                    $argument = $binding[0].NamedArguments | Where-Object {
+                        $_.ArgumentName -eq 'SupportsShouldProcess'
+                    } | Select-Object -First 1
+                    if ($argument -and $argument.Argument.Extent.Text -eq '$true') {
+                        $supportsShouldProcess = $true
+                    }
+                }
+                if (-not $supportsShouldProcess) { $file.FullName }
+            }
+        }
         $unsafeFiles | Should -BeNullOrEmpty
     }
 }
