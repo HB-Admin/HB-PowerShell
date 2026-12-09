@@ -9,6 +9,7 @@
 [CmdletBinding(SupportsShouldProcess=$true,ConfirmImpact='High')]
 param(
     [Parameter(Mandatory)][ValidateScript({Test-Path -LiteralPath $_ -PathType Leaf})][string]$RulesCsv,
+    [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$SearchBase,
     [switch]$TestOnly,
     [ValidateNotNullOrEmpty()][string]$Filter='(&(objectCategory=person)(objectClass=user))'
 )
@@ -18,6 +19,7 @@ Import-Module ActiveDirectory -ErrorAction Stop
 $modulePath=Join-Path $PSScriptRoot '..\Modules\Logging-Utility\Logging-Utility.psm1'
 if(Test-Path $modulePath){Import-Module $modulePath -Force -ErrorAction Stop}
 $scriptName='OU-AutoMove'
+Get-ADOrganizationalUnit -Identity $SearchBase -ErrorAction Stop | Out-Null
 $rules=@(Import-Csv -LiteralPath $RulesCsv -ErrorAction Stop)
 if(-not $rules.Count){throw 'Rules CSV contains no mapping rules.'}
 foreach($column in 'Attribute','Value','TargetOU'){
@@ -34,7 +36,7 @@ foreach($rule in $rules){
     Get-ADOrganizationalUnit -Identity $target -ErrorAction Stop | Out-Null
 }
 $properties=@('DistinguishedName') + @($rules.Attribute | ForEach-Object {([string]$_).Trim()} | Select-Object -Unique)
-$objects=Get-ADUser -LDAPFilter $Filter -Properties $properties -ErrorAction Stop
+$objects=Get-ADUser -LDAPFilter $Filter -SearchBase $SearchBase -Properties $properties -ErrorAction Stop
 foreach($object in $objects){
     foreach($rule in $rules){
         $attribute=([string]$rule.Attribute).Trim()
