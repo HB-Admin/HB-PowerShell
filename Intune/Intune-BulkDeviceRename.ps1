@@ -28,6 +28,10 @@ try{
     foreach($column in 'DeviceId','NewName'){
         if($column -notin $rows[0].PSObject.Properties.Name){throw "CSV is missing required column '$column'."}
     }
+    $duplicateNames=@($rows | Group-Object -Property { ([string]$_.NewName).Trim().ToUpperInvariant() } | Where-Object { $_.Name -and $_.Count -gt 1 })
+    if($duplicateNames.Count){
+        throw "CSV contains duplicate target device name(s): $($duplicateNames.Name -join ', '). Each target name must be unique."
+    }
     foreach($row in $rows){
         $deviceId=([string]$row.DeviceId).Trim()
         $newName=([string]$row.NewName).Trim()
