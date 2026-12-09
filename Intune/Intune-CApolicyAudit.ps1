@@ -11,7 +11,7 @@
     .\Intune-CApolicyAudit.ps1 -OutputPath .\Reports\ConditionalAccess.csv
 #>
 [CmdletBinding()]
-param([string]$OutputPath=(Join-Path $PSScriptRoot "..\Reports\ConditionalAccess-$(Get-Date -Format 'yyyyMMdd-HHmmss').csv'))
+param([string]$OutputPath=(Join-Path $PSScriptRoot "..\Reports\ConditionalAccess-$(Get-Date -Format 'yyyyMMdd-HHmmss').csv"))
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 try{
