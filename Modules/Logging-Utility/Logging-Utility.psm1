@@ -29,9 +29,9 @@ function Write-HBLog {
     $logFile = Get-LogFile -Name $ScriptName
     $entry | ConvertTo-Json -Depth 3 | Out-File -LiteralPath $logFile -Append -Encoding UTF8 -ErrorAction Stop
     if ($Level -eq 'ERROR') {
-        Write-Host "ERROR: $Message" -ForegroundColor Red
+        Write-Information -MessageData "ERROR: $Message" -InformationAction Continue
     } else {
-        Write-Host "$($Level): $Message"
+        Write-Information -MessageData "$($Level): $Message" -InformationAction Continue
     }
 }
 
