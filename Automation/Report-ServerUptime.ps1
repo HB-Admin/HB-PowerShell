@@ -34,5 +34,5 @@ if($directory -and -not(Test-Path -LiteralPath $directory -PathType Container)){
     New-Item -Path $directory -ItemType Directory -Force -ErrorAction Stop|Out-Null
 }
 $report|Export-Csv -LiteralPath $OutputCsv -NoTypeInformation -Encoding UTF8 -ErrorAction Stop
-Write-Host "Server uptime report generated: $OutputCsv"
+Write-Information -MessageData "Server uptime report generated: $OutputCsv" -InformationAction Continue
 $report
